@@ -60,3 +60,12 @@ fastlane/report.xml
 fastlane/Preview.html
 fastlane/screenshots/**/*.png
 fastlane/test_output
+
+# macOS and build output
+.DS_Store
+build/
+DerivedData/
+
+# Claude Code: personal settings and temporary worktrees
+.claude/settings.local.json
+.claude/worktrees/

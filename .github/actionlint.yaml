@@ -1,0 +1,12 @@
+# .github/actionlint.yaml
+#
+# Purpose:
+#   actionlint configuration: names the runner labels actionlint does not know yet.
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+self-hosted-runner:
+  labels:
+    # GitHub's own macOS 27 image with Xcode 27 (macos-latest still has Xcode 26).
+    - xcode-27

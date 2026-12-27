@@ -1,0 +1,22 @@
+# .github/dependabot.yml
+#
+# Purpose:
+#   Dependabot version updates. The workflows pin each GitHub Action to a commit SHA; this opens a
+#   weekly pull request when newer releases come out. Add a "swift" entry, with the folder of the
+#   Package.swift, once a Swift package has remote dependencies.
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # One pull request for all action updates in a week.
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: "Update"

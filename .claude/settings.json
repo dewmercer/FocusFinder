@@ -1,0 +1,22 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR/.claude/hooks/format-swift.sh\"",
+            "timeout": 60,
+            "statusMessage": "Formatting and linting Swift"
+          },
+          {
+            "type": "command",
+            "command": "python3 \"$CLAUDE_PROJECT_DIR/.claude/hooks/check-license-header.py\"",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

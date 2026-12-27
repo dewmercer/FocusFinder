@@ -1,0 +1,96 @@
+# .github/workflows/codeql.yml
+#
+# Purpose:
+#   CodeQL code scanning of the workflows, the Python scripts and, once there is a Swift project,
+#   the Swift code (by building it, so CodeQL sees every compiled file). Results appear under
+#   Security > Code scanning. Runs on pushes to main, pull requests and once a week, so new
+#   CodeQL queries are applied to code that has not changed.
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    # Mondays at 07:23 UTC.
+    - cron: "23 7 * * 1"
+  workflow_dispatch:
+
+# Read-only by default; the analysis jobs add the one write permission they need.
+permissions:
+  contents: read
+
+concurrency:
+  group: codeql-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    name: Analyze ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      swift: ${{ steps.look.outputs.swift }}
+    permissions:
+      # Upload results to code scanning.
+      security-events: write
+      contents: read
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [actions, python]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Tells the job below whether there is anything to build. Both matrix jobs give the same answer.
+      - id: look
+        run: |
+          if git ls-files | grep -E '(^|/)(Package\.swift|project\.pbxproj)$|^project\.yml$'; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "swift=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"
+
+  swift:
+    name: Analyze swift
+    needs: scripts
+    if: ${{ !cancelled() && needs.scripts.outputs.swift == 'true' }}
+    # GitHub's image with Xcode 27; macos-latest still has Xcode 26.
+    runs-on: xcode-27
+    timeout-minutes: 60
+    permissions:
+      # Upload results to code scanning.
+      security-events: write
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Before CodeQL starts tracing, so it records only the build itself.
+      - name: Select Xcode and generate the project
+        run: .github/scripts/prepare-macos.sh
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: swift
+          build-mode: manual
+          queries: security-extended
+      - name: Build
+        run: .github/scripts/build.sh build
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:swift"

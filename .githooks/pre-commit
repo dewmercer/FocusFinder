@@ -1,0 +1,87 @@
+#!/bin/bash
+# .githooks/pre-commit
+#
+# Purpose:
+#   Checks the staged changes before each commit and stops the commit when it finds:
+#     - signing material or secrets, or a source file without the license header
+#       (scripts/check-repo.py, the same check CI runs);
+#     - a file larger than MAX_BYTES;
+#     - leftover merge-conflict markers or whitespace errors (git diff --check);
+#     - SwiftLint errors in the staged Swift files (only when swiftlint is installed);
+#     - ShellCheck warnings in the staged shell scripts (only when shellcheck is installed);
+#     - actionlint errors when a workflow is staged (only when actionlint is installed).
+#   Enable once per clone with: git config core.hooksPath .githooks
+#   Bypass in an emergency with: git commit --no-verify
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+# Largest file, in bytes, that may be committed. Valid range: any positive integer.
+MAX_BYTES=$((2 * 1024 * 1024))
+
+# 1 once a check has failed, otherwise 0.
+failed=0
+
+# Staged files that were added, copied, modified or renamed (deleted files need no checks).
+# Read NUL-separated, so names with spaces or accents arrive intact.
+staged=()
+while IFS= read -r -d '' file; do
+    staged+=("$file")
+done < <(git diff --cached --name-only --diff-filter=ACMR -z)
+[ "${#staged[@]}" -eq 0 ] && exit 0
+
+# 1. Secrets and license headers.
+if ! python3 scripts/check-repo.py --staged >/dev/null; then
+    failed=1
+fi
+
+# 2. Large files. The same pass sorts the files by the linter that reads them.
+swift_files=()
+shell_files=()
+# 1 when a workflow is staged, otherwise 0.
+workflows=0
+for file in "${staged[@]}"; do
+    size=$(git cat-file -s ":$file" 2>/dev/null || echo 0)
+    if [ "$size" -gt "$MAX_BYTES" ]; then
+        echo "pre-commit: $file is $((size / 1024)) KB, over the $((MAX_BYTES / 1024)) KB limit." >&2
+        failed=1
+    fi
+    case "$file" in
+        *.swift) swift_files+=("$file") ;;
+        *.sh|.githooks/*) shell_files+=("$file") ;;
+        .github/workflows/*) workflows=1 ;;
+    esac
+done
+
+# 3. Conflict markers and whitespace errors in the added lines.
+if ! git diff --cached --check >&2; then
+    echo "pre-commit: fix the conflict markers or whitespace errors above." >&2
+    failed=1
+fi
+
+# 4. The linters, each only when it is installed (CI runs them regardless).
+if [ "${#swift_files[@]}" -gt 0 ] && command -v swiftlint >/dev/null 2>&1; then
+    # Only errors stop the commit; warnings are printed.
+    if ! swiftlint lint --quiet --force-exclude "${swift_files[@]}" >&2; then
+        echo "pre-commit: fix the SwiftLint errors above." >&2
+        failed=1
+    fi
+fi
+if [ "${#shell_files[@]}" -gt 0 ] && command -v shellcheck >/dev/null 2>&1; then
+    if ! shellcheck --severity=warning "${shell_files[@]}" >&2; then
+        echo "pre-commit: fix the ShellCheck warnings above." >&2
+        failed=1
+    fi
+fi
+if [ "$workflows" -eq 1 ] && command -v actionlint >/dev/null 2>&1; then
+    if ! actionlint >&2; then
+        echo "pre-commit: fix the workflow errors above." >&2
+        failed=1
+    fi
+fi
+
+if [ "$failed" -ne 0 ]; then
+    echo "pre-commit: commit stopped. Use 'git commit --no-verify' only if you are sure." >&2
+    exit 1
+fi
