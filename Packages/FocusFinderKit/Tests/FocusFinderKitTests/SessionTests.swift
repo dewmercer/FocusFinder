@@ -186,19 +186,19 @@ private struct FastClock: TelescopeClock {
     /// The motor focuses when there is one.
     @Test func focusesWithMotor() async throws {
         let telescope = telescope {
-            $0.focus = .init(position: 19400, best: 20000, limits: 2000...40000)
+            $0.focus = .init(position: 19800, best: 20000, limits: 2000...40000)
         }
         let session = try await session(telescope)
         session.focus()
         #expect(session.activity == .focusing)
         try await wait { session.activity == .idle }
-        #expect(session.message.contains("In focus") && abs(telescope.defocus) < 40, "\(session.message)")
+        #expect(session.message.contains("In focus") && abs(telescope.defocus) < 8, "\(session.message)")
         #expect(await session.shutDown())
     }
 
     /// Without a motor, following the advice leads to the best focus.
     @Test func guidesHand() async throws {
-        let telescope = telescope { $0.focus = .init(position: 20600, best: 20000, hasMotor: false) }
+        let telescope = telescope { $0.focus = .init(position: 20200, best: 20000, hasMotor: false) }
         let session = try await session(telescope)
         session.focus()
         try await wait { session.activity == .guiding && session.advice != nil }
@@ -219,11 +219,11 @@ private struct FastClock: TelescopeClock {
         try await turn(turns, way)
         session.trialDone()
         try await wait { if case .turn = session.advice { true } else { false } }
-        for _ in 0..<30 {
-            guard case .turn(_, let way) = session.advice else { break }
-            try await turn(0.1, way)
+        for _ in 0..<40 {
+            guard case .turn(let turns, let way) = session.advice else { break }
+            try await turn(max(turns * 0.8, 0.01), way)
         }
-        #expect(session.advice == .inFocus && abs(telescope.defocus) < 150, "\(session.message)")
+        #expect(session.advice == .inFocus && abs(telescope.defocus) < 15, "\(session.message)")
         #expect(session.settings.sizePerTurn != nil)
         session.stop()
         try await wait { session.activity == .idle }

@@ -19,8 +19,6 @@ struct SimulatedCamera: Camera {
     private static let background = 800.0
     /// The blur of a star in focus, as a standard deviation in pixels. It stands for the air's unrest.
     private static let sharpest = 2.5
-    /// How much the outer radius of a star's ring grows for each step of the focuser, in pixels.
-    private static let blurPerStep = 0.025
     /// The size of the secondary mirror's shadow, as a fraction of the ring.
     private static let shadow = 0.35
 
@@ -80,7 +78,7 @@ struct SimulatedCamera: Camera {
     private func draw(shift: Vector2, defocus: Double, light: Double) -> GrayImage {
         let setup = telescope.setup
         var values = [Float](repeating: Float(Self.background * light), count: setup.width * setup.height)
-        let profile = Self.profile(defocus: abs(defocus))
+        let profile = Self.profile(outer: abs(defocus) * setup.focus.blurPerStep)
         for star in setup.stars {
             let center = star.position + shift
             let column = Int(center.x)
@@ -109,10 +107,9 @@ struct SimulatedCamera: Camera {
     }
 
     /// How a star's light spreads out from its middle.
-    /// - Parameter defocus: The distance from best focus, in steps of the focuser. Valid range: 0 or more.
+    /// - Parameter outer: The outer radius of its ring, in pixels. Valid range: 0 or more.
     /// - Returns: The brightness at each whole pixel from the middle, for a star whose pixels add up to 1.
-    private static func profile(defocus: Double) -> [Double] {
-        let outer = defocus * blurPerStep
+    private static func profile(outer: Double) -> [Double] {
         // Close to focus a blurred spot, further away a ring with soft edges.
         let spread = (sharpest * sharpest + pow(0.637 * outer, 2)).squareRoot()
         let isRing = outer > 4 * sharpest

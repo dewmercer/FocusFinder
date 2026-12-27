@@ -424,11 +424,13 @@ public enum Activity: Sendable, Equatable {
     /// - Returns: The words.
     private static func text(_ turns: Double) -> String {
         switch turns {
-        case ..<0.1: "a little"
+        case ..<0.015: "just a hair"
+        case ..<0.045: "a tiny bit"
+        case ..<0.09: "a sixteenth of a turn"
         case ..<0.19: "an eighth of a turn"
         case ..<0.38: "a quarter turn"
         case ..<0.75: "half a turn"
-        case ..<1.25: "one turn"
+        case ..<1.5: "one turn"
         default: "about \(turns.formatted(.number.precision(.fractionLength(0)))) turns"
         }
     }

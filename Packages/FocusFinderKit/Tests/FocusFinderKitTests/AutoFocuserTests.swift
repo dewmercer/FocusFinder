@@ -37,24 +37,27 @@ import Testing
             .run { _ in }
     }
 
-    /// The sharpest position is found from either side, from close by, and in spite of backlash.
-    @Test(arguments: [-1500.0, -300, 0, 100, 1500], [0.0, 150])
-    func findsBestFocus(offset: Double, backlash: Double) async throws {
+    /// The sharpest position is found from either side, from close by, and in spite of backlash. The star's blur grows ten times faster with some telescopes than with others.
+    @Test(
+        arguments: [(-60.0, 0.25), (-6, 0.25), (0, 0.25), (3, 0.25), (60, 0.25), (-40, 0.025), (30, 0.025)], [0.0, 150])
+    func findsBestFocus(star: (radius: Double, blurPerStep: Double), backlash: Double) async throws {
         let best = 20000.0
         let test = try await telescope(
-            .init(position: best + offset, best: best, limits: 2000...40000, backlash: backlash))
+            .init(
+                position: best + star.radius / star.blurPerStep, best: best, limits: 2000...40000, backlash: backlash,
+                blurPerStep: star.blurPerStep))
         let size = try await focus(test)
         // The focus itself, behind the backlash, has to be right; the motor's position may differ.
-        #expect(abs(test.telescope.defocus) < 25)
+        #expect(abs(test.telescope.defocus) * star.blurPerStep < 1)
         #expect(size < 4 && !test.telescope.isMoving)
     }
 
     /// When the best focus is out of reach, the user is told and the motor stays within its limits.
-    @Test(arguments: [19000...20500, 21500...24000])
+    @Test(arguments: [19000...20500, 21100...24000])
     func reportsFocusBeyondLimits(limits: ClosedRange<Int>) async throws {
         let isBelow = limits.upperBound < 21000
         let test = try await telescope(
-            .init(position: isBelow ? 20000 : 22000, best: isBelow ? 21200 : 21000, limits: limits))
+            .init(position: isBelow ? 20400 : 21200, best: isBelow ? 20600 : 21000, limits: limits))
         await #expect(throws: TelescopeError.focusBeyondLimits) { _ = try await focus(test) }
         let position = try await test.control.focuserPosition()
         #expect(limits.contains(position) && !test.telescope.isMoving)
@@ -62,14 +65,14 @@ import Testing
 
     /// A best focus close to a limit is still found.
     @Test func findsFocusNearLimit() async throws {
-        let test = try await telescope(.init(position: 19000, best: 20000, limits: 2000...20150))
+        let test = try await telescope(.init(position: 19800, best: 20000, limits: 2000...20015))
         _ = try await focus(test)
-        #expect(abs(test.telescope.defocus) < 40)
+        #expect(abs(test.telescope.defocus) < 8)
     }
 
     /// Cancelling stops the motor on its way.
     @Test func stopsWhenCancelled() async throws {
-        let test = try await telescope(.init(position: 19000, best: 20000, limits: 2000...40000))
+        let test = try await telescope(.init(position: 19800, best: 20000, limits: 2000...40000))
         try await test.watcher.followStarNearestCenter()
         let focuser = AutoFocuser(
             handControl: test.control, watcher: test.watcher, clock: CancellingClock(clock: test.clock))

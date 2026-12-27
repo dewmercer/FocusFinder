@@ -92,7 +92,7 @@ import Testing
     /// The star is smallest in focus and grows evenly away from it, whether by motor or by hand.
     @Test func blursOutOfFocus() async throws {
         var setup = quiet
-        setup.focus = .init(position: 20000, best: 20000, limits: 2000...40000)
+        setup.focus = .init(position: 20000, best: 20000, limits: 2000...40000, blurPerStep: 0.025)
         let clock = VirtualClock()
         let telescope = SimulatedTelescope(setup, clock: clock)
         _ = try await telescope.camera.open()

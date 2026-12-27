@@ -14,14 +14,24 @@ import HandControl
 /// Every measurement and the final position are approached from below, so that the backlash of the motor and the
 /// flop of the mirror are the same each time and cancel out.
 public struct AutoFocuser: Sendable {
-    /// The distance between measurements while looking for the focus.
-    private static let coarseStep = 200
-    /// The distance between measurements close to the focus.
-    private static let fineStep = 50
+    /// The first step upward, made to see how fast the star changes. The next ones get larger.
+    private static let firstStep = 25
+    /// The change of the star's size that shows clearly how fast it changes, as a fraction.
+    private static let clearChange = 0.15
+    /// The room needed above the first position to see such a change.
+    private static let probeRoom = 200
+    /// How far to go at most to see such a change.
+    private static let longestProbe = 6000
+    /// The number of coarse steps from the start to the focus.
+    private static let coarseSteps = 6.0
+    /// The smallest and the largest step close to the focus.
+    private static let fineSteps = 4...50
+    /// How many fine steps below the sharpest coarse position the fine measurements begin.
+    private static let fineRange = 7
+    /// How many times to start further down when the focus is still below.
+    private static let attempts = 3
     /// How far below a position the motor goes first, to arrive from below with the backlash used up.
     private static let runUp = 400
-    /// How far below the sharpest coarse position the fine measurements begin.
-    private static let fineRange = 400
     /// How many pictures are combined for each measurement.
     private static let frames = 5
     /// How many measurements are made at most in a row.
@@ -64,17 +74,23 @@ public struct AutoFocuser: Sendable {
         let start = try await handControl.focuserPosition()
 
         await progress("Looking for the focus…")
-        var samples = try await sweep(from: start, step: Self.coarseStep, limits: limits)
-        if samples[0] == Self.sharpest(samples) {
+        var samples = try await probe(from: start, limits: limits)
+        var step = Self.step(for: samples)
+        if samples[samples.count - 1].size < samples[0].size {
+            samples = try await sweep(after: samples, step: step, limits: limits)
+        }
+        for _ in 0..<Self.attempts where samples[0] == Self.sharpest(samples) {
             // The star only grew, so the focus is further down. How fast it grew tells about how far.
             guard samples[0].position > limits.lowerBound else { throw TelescopeError.focusBeyondLimits }
-            samples = try await sweep(
-                from: Self.positionBelowFocus(samples), step: Self.coarseStep, limits: limits)
+            let distance = Self.distance(samples)
+            step = max(Int(distance / Self.coarseSteps), Self.firstStep)
+            samples = try await sweep(from: samples[0].position - Int(distance) - 2 * step, step: step, limits: limits)
         }
         let coarse = try Self.checked(samples, limits)
 
         await progress("Measuring the sharpest point…")
-        samples = try await sweep(from: coarse.position - Self.fineRange, step: Self.fineStep, limits: limits)
+        step = Self.fineStep(coarse, samples)
+        samples = try await sweep(from: coarse.position - Self.fineRange * step, step: step, limits: limits)
         _ = try Self.checked(samples, limits)
         var curve = FocusCurve()
         for sample in samples { curve.add(position: Double(sample.position), size: sample.size) }
@@ -92,7 +108,33 @@ public struct AutoFocuser: Sendable {
         return false
     }
 
-    /// Measures the star at one position after the other, upward, until it has passed its smallest size.
+    /// Goes up in growing steps until the star has clearly changed. How fast it changes differs a lot between
+    /// telescopes and cameras.
+    /// - Parameters:
+    ///   - start: The first position.
+    ///   - limits: How far the motor may go.
+    /// - Returns: The measurements, at least two.
+    /// - Throws: `TelescopeError.focusNotFound` when the star doesn't change, and as `run`.
+    private func probe(from start: Int, limits: ClosedRange<Int>) async throws -> [Sample] {
+        // At the upper limit there would be no room to go up.
+        let room = min(Self.probeRoom, (limits.upperBound - limits.lowerBound) / 2)
+        let start = min(max(start, limits.lowerBound), limits.upperBound - room)
+        try await approach(start, limits: limits)
+        var samples: [Sample] = [(start, try await watcher.measure(frames: Self.frames).size)]
+        var step = Self.firstStep
+        var position = start
+        while position < limits.upperBound, position - start < Self.longestProbe {
+            position = min(position + step, limits.upperBound)
+            try await move(to: position)
+            samples.append((position, try await watcher.measure(frames: Self.frames).size))
+            let change = abs(samples[samples.count - 1].size - samples[0].size)
+            if change > Self.clearChange * samples[0].size { return samples }
+            step *= 2
+        }
+        throw TelescopeError.focusNotFound
+    }
+
+    /// Measures the star from one position on upward, until it has passed its smallest size.
     /// - Parameters:
     ///   - start: The first position; the nearest limit when it is beyond the limits.
     ///   - step: The distance between positions. Valid range: above 0.
@@ -100,17 +142,31 @@ public struct AutoFocuser: Sendable {
     /// - Returns: The measurements, at least one.
     /// - Throws: `TelescopeError.focusNotFound` when the size never grew, and as `run`.
     private func sweep(from start: Int, step: Int, limits: ClosedRange<Int>) async throws -> [Sample] {
-        var position = min(max(start, limits.lowerBound), limits.upperBound)
-        var samples: [Sample] = []
+        let start = min(max(start, limits.lowerBound), limits.upperBound)
+        try await approach(start, limits: limits)
+        let first = (start, try await watcher.measure(frames: Self.frames).size)
+        return try await sweep(after: [first], step: step, limits: limits)
+    }
+
+    /// Goes on measuring upward until the star has passed its smallest size.
+    /// - Parameters:
+    ///   - samples: The measurements so far, at least one. The motor is at the last one's position.
+    ///   - step: The distance between positions. Valid range: above 0.
+    ///   - limits: How far the motor may go.
+    /// - Returns: All measurements.
+    /// - Throws: `TelescopeError.focusNotFound` when the size never grew, and as `run`.
+    private func sweep(after samples: [Sample], step: Int, limits: ClosedRange<Int>) async throws -> [Sample] {
+        var samples = samples
         var curve = FocusCurve()
-        try await approach(position, limits: limits)
+        for sample in samples { curve.add(position: Double(sample.position), size: sample.size) }
         while samples.count < Self.longestSweep {
+            let last = samples[samples.count - 1].position
+            if curve.hasPassedBest || last == limits.upperBound { return samples }
+            let position = min(last + step, limits.upperBound)
+            try await move(to: position)
             let size = try await watcher.measure(frames: Self.frames).size
             samples.append((position, size))
             curve.add(position: Double(position), size: size)
-            if curve.hasPassedBest || position == limits.upperBound { return samples }
-            position = min(position + step, limits.upperBound)
-            try await move(to: position)
         }
         throw TelescopeError.focusNotFound
     }
@@ -138,17 +194,38 @@ public struct AutoFocuser: Sendable {
         return best
     }
 
-    /// Guesses a position below the focus from measurements above it.
-    /// - Parameter samples: Measurements of a growing star, at least two.
-    /// - Returns: The position, which can be beyond the limits.
-    private static func positionBelowFocus(_ samples: [Sample]) -> Int {
+    /// Guesses how far the focus is from the first measurement. Close to it the guess is too large.
+    /// - Parameter samples: Measurements of a changing star, at least two.
+    /// - Returns: The distance in steps of the motor, above 0.
+    private static func distance(_ samples: [Sample]) -> Double {
         let first = samples[0]
         let last = samples[samples.count - 1]
-        // Out of focus the size grows evenly, starting from about 0 at the focus.
-        let growth = (last.size - first.size) / Double(max(last.position - first.position, 1))
-        let distance = growth > 0 ? first.size / growth : Double(longestSweep * coarseStep)
-        let longest = Double(longestSweep * coarseStep) / 2
-        return first.position - Int(min(1.2 * distance, longest)) - 2 * coarseStep
+        // Out of focus the size changes evenly and would reach 0 at the focus.
+        let turned = Double(max(last.position - first.position, firstStep))
+        let change = max(abs(last.size - first.size), clearChange * first.size)
+        return min(first.size / change * turned, Double(longestProbe))
+    }
+
+    /// The step for the coarse search.
+    /// - Parameter samples: Measurements of a changing star, at least two.
+    /// - Returns: The step.
+    private static func step(for samples: [Sample]) -> Int { max(Int(distance(samples) / coarseSteps), firstStep) }
+
+    /// The step close to the focus: about half as wide as the range in which the star looks sharp.
+    /// - Parameters:
+    ///   - best: The coarse measurement with the smallest star.
+    ///   - samples: All coarse measurements.
+    /// - Returns: The step.
+    private static func fineStep(_ best: Sample, _ samples: [Sample]) -> Int {
+        // The steepest change between neighbors comes from outside the sharp range.
+        let growth =
+            zip(samples, samples.dropFirst()).map { first, second in
+                abs(second.size - first.size) / Double(max(second.position - first.position, 1))
+            }.max() ?? 0
+        guard growth > 0 else { return fineSteps.upperBound }
+        // In between two coarse positions the star can be sharper than at both.
+        let width = min(best.size, 6) / growth / 2
+        return min(max(Int(min(width, 1000)), fineSteps.lowerBound), fineSteps.upperBound)
     }
 
     /// Goes to a position from below.

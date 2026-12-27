@@ -70,15 +70,17 @@ private func size(at distance: Double, slope: Double, sharpest: Double = 4) -> D
     /// How fast the star grows, in pixels for each turn.
     private let slope = 60.0
 
-    /// Shows the guide the star while the knob turns.
+    /// Shows the guide the star while the knob turns and for a moment afterwards.
     /// - Parameters:
     ///   - guide: The guide.
     ///   - from: Where the knob starts, in turns clockwise from best focus.
     ///   - to: Where it stops.
-    private func turn(_ guide: inout KnobGuide, from: Double, to: Double) {
+    ///   - slope: How fast the star grows, or nil for the usual.
+    private func turn(_ guide: inout KnobGuide, from: Double, to: Double, slope: Double? = nil) {
         for step in 0...40 {
-            guide.observe(size: size(at: from + (to - from) * Double(step) / 40, slope: slope))
+            guide.observe(size: size(at: from + (to - from) * Double(step) / 40, slope: slope ?? self.slope))
         }
+        for _ in 0..<5 { guide.observe(size: size(at: to, slope: slope ?? self.slope)) }
     }
 
     /// The advice's direction and number of turns.
@@ -93,31 +95,69 @@ private func size(at distance: Double, slope: Double, sharpest: Double = 4) -> D
     @Test func startsWithTrialTurn() {
         var guide = KnobGuide(sizePerTurn: nil)
         guide.observe(size: 30)
-        #expect(guide.advice == .trialTurn(0.25, .clockwise))
+        #expect(guide.advice == .trialTurn(0.125, .clockwise))
     }
 
     /// When the trial makes the star smaller, the way on is the same.
     @Test func continuesWhenSharper() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: -1, to: -0.75)
+        turn(&guide, from: -1, to: -0.875)
         guide.trialDone()
-        #expect(abs(try #require(turns(guide)) - 0.75) < 0.08)
+        #expect(abs(try #require(turns(guide)) - 0.875) < 0.08)
     }
 
     /// When the trial makes the star larger, the way is back.
     @Test func reversesWhenBlurrier() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: 0.5, to: 0.75)
+        turn(&guide, from: 0.5, to: 0.625)
         guide.trialDone()
-        #expect(abs(try #require(turns(guide)) + 0.75) < 0.08)
+        #expect(abs(try #require(turns(guide)) + 0.625) < 0.08)
+    }
+
+    /// The size before the trial is no proof that the best focus was passed: the way is still back afterwards.
+    @Test(arguments: [0.0, 0.05, 0.15, 0.3])
+    func keepsWayBackAfterGrowingTrial(start: Double) throws {
+        var guide = KnobGuide(sizePerTurn: nil)
+        turn(&guide, from: start, to: start + 0.25, slope: 20)
+        guide.trialDone()
+        #expect(try #require(turns(guide)) < 0)
+        turn(&guide, from: start + 0.25, to: start + 0.25, slope: 20)
+        #expect(try #require(turns(guide)) < 0)
+    }
+
+    /// Following the advice in its direction, but not exactly, leads to the best focus from either side, however
+    /// fast the star grows, and "in focus" isn't said before.
+    @Test(arguments: [-0.4, -0.13, -0.02, 0, 0.02, 0.1, 0.4], [20.0, 60, 170])
+    func leadsToFocus(start: Double, slope: Double) throws {
+        var guide = KnobGuide(sizePerTurn: nil)
+        var knob = start
+        var isDone = false
+        for _ in 0..<60 where !isDone {
+            let next: Double
+            switch guide.advice {
+            case .trialTurn(let turns, _): next = knob + turns
+            case .trialTooSmall: next = knob + 0.125
+            case .turn(let turns, let way): next = knob + max(turns * 0.8, 0.01) * (way == .clockwise ? 1 : -1)
+            case .inFocus:
+                isDone = true
+                continue
+            }
+            turn(&guide, from: knob, to: next, slope: slope)
+            knob = next
+            switch guide.advice {
+            case .trialTurn, .trialTooSmall: guide.trialDone()
+            default: break
+            }
+        }
+        #expect(isDone && size(at: knob, slope: slope) < 1.15 * size(at: 0, slope: slope))
     }
 
     /// When the trial goes through focus, the way is back by what was too much.
     @Test func returnsAfterPassingFocusInTrial() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: -0.1, to: 0.15)
+        turn(&guide, from: -0.05, to: 0.075, slope: 120)
         guide.trialDone()
-        #expect(abs(try #require(turns(guide)) + 0.15) < 0.05)
+        #expect(abs(try #require(turns(guide)) + 0.075) < 0.03)
     }
 
     /// A trial that hardly changes the star says nothing.
@@ -132,9 +172,9 @@ private func size(at distance: Double, slope: Double, sharpest: Double = 4) -> D
     /// at its smallest, grown, and come back.
     @Test func reachesFocusOnlyAfterPassingIt() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: -1, to: -0.75)
+        turn(&guide, from: -1, to: -0.875)
         guide.trialDone()
-        turn(&guide, from: -0.75, to: -0.3)
+        turn(&guide, from: -0.875, to: -0.3)
         #expect(abs(try #require(turns(guide)) - 0.3) < 0.05)
         turn(&guide, from: -0.3, to: 0)
         #expect(guide.advice != .inFocus)
@@ -146,22 +186,36 @@ private func size(at distance: Double, slope: Double, sharpest: Double = 4) -> D
         #expect(guide.advice != .inFocus)
     }
 
+    /// When a star turns out even smaller than what was taken for the best focus, "in focus" is withdrawn.
+    @Test func withdrawsWrongBest() throws {
+        var guide = KnobGuide(sizePerTurn: nil)
+        turn(&guide, from: -1, to: -0.875)
+        guide.trialDone()
+        // Most of the way, then back a little: that looks like having passed the best focus.
+        turn(&guide, from: -0.875, to: -0.2)
+        turn(&guide, from: -0.2, to: -0.35)
+        for position in stride(from: -0.35, through: -0.1, by: 0.005) {
+            guide.observe(size: size(at: position, slope: slope))
+        }
+        #expect(guide.advice != .inFocus)
+    }
+
     /// Turning the wrong way after the trial isn't mistaken for passing the best focus.
     @Test func noticesTurningAway() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: -1, to: -0.75)
+        turn(&guide, from: -1, to: -0.875)
         guide.trialDone()
-        turn(&guide, from: -0.75, to: -1.25)
+        turn(&guide, from: -0.875, to: -1.25)
         #expect(abs(try #require(turns(guide)) - 1.25) < 0.1)
     }
 
     /// The size change for each turn is learned, so that the next time a smaller trial is enough.
     @Test func learnsSizePerTurn() throws {
         var guide = KnobGuide(sizePerTurn: nil)
-        turn(&guide, from: -1, to: -0.75)
+        turn(&guide, from: -1, to: -0.875)
         guide.trialDone()
         let learned = try #require(guide.sizePerTurn)
         #expect(abs(learned - slope) < 0.1 * slope)
-        #expect(KnobGuide(sizePerTurn: learned).advice == .trialTurn(0.125, .clockwise))
+        #expect(KnobGuide(sizePerTurn: learned).advice == .trialTurn(0.0625, .clockwise))
     }
 }

@@ -43,6 +43,8 @@ public final class SimulatedTelescope: Sendable {
         public var hasMotor: Bool
         /// How far the motor turns after a change of direction before the focus follows.
         public var backlash: Double
+        /// How much the outer radius of a star's ring grows for each step away from focus, in pixels.
+        public var blurPerStep: Double
 
         /// A focuser.
         /// - Parameters:
@@ -51,15 +53,19 @@ public final class SimulatedTelescope: Sendable {
         ///   - limits: How far the motor may go, or nil when it hasn't been calibrated.
         ///   - hasMotor: Whether there is a focus motor.
         ///   - backlash: How far the motor turns before the focus follows. Valid range: 0 or more.
+        ///   - blurPerStep: How much the radius of a star's ring grows for each step, in pixels. Valid range: above 0.
+        ///     The default is about right for a C8 at f/10 with pixels of 4 µm: a turn of 1000 steps moves the mirror
+        ///     by 0.75 mm and the focus 26 times as far.
         public init(
             position: Double = 20000, best: Double = 20000, limits: ClosedRange<Int>? = nil, hasMotor: Bool = true,
-            backlash: Double = 0
+            backlash: Double = 0, blurPerStep: Double = 0.24
         ) {
             self.position = position
             self.best = best
             self.limits = limits
             self.hasMotor = hasMotor
             self.backlash = backlash
+            self.blurPerStep = blurPerStep
         }
     }
 
