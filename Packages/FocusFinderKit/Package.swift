@@ -14,10 +14,14 @@ let package = Package(
     name: "FocusFinderKit",
     platforms: [.macOS(.v15)],
     products: [
-        .library(name: "FocusCore", targets: ["FocusCore"])
+        .library(name: "FocusCore", targets: ["FocusCore"]),
+        .library(name: "HandControl", targets: ["HandControl"]),
+        .executable(name: "hand-control-check", targets: ["HandControlCheck"]),
     ],
     targets: [
         .target(name: "FocusCore"),
-        .testTarget(name: "FocusFinderKitTests", dependencies: ["FocusCore"]),
+        .target(name: "HandControl", dependencies: ["FocusCore"]),
+        .executableTarget(name: "HandControlCheck", dependencies: ["HandControl"]),
+        .testTarget(name: "FocusFinderKitTests", dependencies: ["FocusCore", "HandControl"]),
     ]
 )
