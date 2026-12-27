@@ -31,13 +31,13 @@ HEADER_LINES = 25
 HEADER_MARKERS = ("SPDX-License-Identifier:", "Copyright (c)")
 
 # File names that hold secrets and must never be committed, matched against the path's last component.
-SECRET_NAMES = re.compile(
+FORBIDDEN_NAMES = re.compile(
     r"^(\.env(\..+)?|settings\.local\.json|credentials\.json"
     r"|.+\.local\.xcconfig|AuthKey_.+\.p8|.+\.(p8|p12|pfx|pem|key|mobileprovision|provisionprofile|cer))$",
     re.IGNORECASE,
 )
 # Secret-looking content, as (description, pattern). The patterns are split so this file doesn't match itself.
-SECRET_CONTENT = [
+FORBIDDEN_CONTENT = [
     ("a private key", re.compile("-----BEGIN ([A-Z]+ )?" + "PRIVATE KEY-----")),
     ("an AWS access key", re.compile(r"\b" + "AKIA" + r"[0-9A-Z]{16}\b")),
     ("a GitHub token", re.compile(r"\b(" + "gh" + r"[pousr]_[A-Za-z0-9]{36,}|" + "github" + r"_pat_[A-Za-z0-9_]{40,})")),
@@ -71,7 +71,7 @@ def check_text(path, text):
     """
     problems = []
     name = path.rsplit("/", 1)[-1]
-    if SECRET_NAMES.match(name):
+    if FORBIDDEN_NAMES.match(name):
         problems.append(f"{path}: this kind of file holds secrets and must not be committed")
     if needs_header(path):
         head = "\n".join(text.splitlines()[:HEADER_LINES])
@@ -79,7 +79,7 @@ def check_text(path, text):
         if missing:
             problems.append(f"{path}: header lacks {' and '.join(repr(m) for m in missing)} "
                             "(expected: path, Purpose:, Copyright (c) 2026 David Mercer, SPDX-License-Identifier: MIT)")
-    for description, pattern in SECRET_CONTENT:
+    for description, pattern in FORBIDDEN_CONTENT:
         if pattern.search(text):
             problems.append(f"{path}: contains what looks like {description}")
     return problems
