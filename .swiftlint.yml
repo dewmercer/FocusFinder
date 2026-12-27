@@ -1,0 +1,63 @@
+# .swiftlint.yml
+#
+# Purpose:
+#   SwiftLint configuration. Short mathematical names (x, dx, fwhm) are normal in optics code,
+#   so the naming rules are relaxed; layout is swift-format's job (.swift-format), so the rules
+#   that would fight it are off. The rest of SwiftLint's default rules apply.
+#   Run with: swiftlint lint   (CI fails on errors; warnings are listed but do not fail it).
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+# Folders that are not linted: vendored SDKs and build output.
+excluded:
+  - Vendor
+  - build
+  - "**/.build"
+  - DerivedData
+
+# Rules switched off, with the reason.
+disabled_rules:
+  - identifier_name    # Short names such as x, dx and fwhm are the convention in math code.
+  - type_name          # Names built on acronyms are deliberate.
+  - todo               # TODO comments are not lint problems.
+  - trailing_comma     # swift-format adds trailing commas to multi-line literals.
+  - opening_brace      # swift-format places braces, on their own line after a wrapped signature.
+  - large_tuple        # Small tuples are used for geometry and RGB values.
+
+# Rules switched on besides the defaults.
+opt_in_rules:
+  - missing_docs       # Every declaration has a documentation comment.
+
+# Applies at every access level, as an error. Members of a type that inherits or conforms to something are
+# not checked (SwiftLint's default): it cannot tell a SwiftUI 'body' or an override from the type's own members.
+missing_docs:
+  error: [open, public, package, internal, fileprivate, private]
+
+# Longest line, in characters. swift-format wraps code at 120; what is left is mostly long strings.
+line_length:
+  warning: 200
+  error: 700
+  ignores_comments: true
+  ignores_urls: true
+
+# Largest function body, in lines.
+function_body_length:
+  warning: 80
+  error: 200
+
+# Largest type body, in lines.
+type_body_length:
+  warning: 400
+  error: 800
+
+# Largest file, in lines.
+file_length:
+  warning: 800
+  error: 1500
+  ignore_comment_only_lines: true
+
+# Cyclomatic complexity limits.
+cyclomatic_complexity:
+  warning: 15
+  error: 50

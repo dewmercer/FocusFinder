@@ -1,0 +1,60 @@
+# .github/workflows/ci.yml
+#
+# Purpose:
+#   Continuous integration: builds and tests the Swift packages and the macOS app. While the
+#   repository has no Swift project, the macOS job is skipped.
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+# The workflow only reads the repository.
+permissions:
+  contents: read
+
+# A newer push to the same branch cancels the run still going for the older one.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  detect:
+    name: Look for a Swift project
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      swift: ${{ steps.look.outputs.swift }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: look
+        run: |
+          if git ls-files | grep -E '(^|/)(Package\.swift|project\.pbxproj)$|^project\.yml$'; then
+            echo "swift=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "swift=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  build-and-test:
+    name: Build and test
+    needs: detect
+    if: needs.detect.outputs.swift == 'true'
+    # GitHub's image with Xcode 27; macos-latest still has Xcode 26.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Select Xcode and generate the project
+        run: .github/scripts/prepare-macos.sh
+      - name: Build and test
+        run: .github/scripts/build.sh test

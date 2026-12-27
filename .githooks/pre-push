@@ -1,0 +1,47 @@
+#!/bin/bash
+# .githooks/pre-push
+#
+# Purpose:
+#   Runs the tests of every Swift package in the repository before a push that updates main,
+#   so a broken main never reaches GitHub. Pushes to other branches are not checked, and
+#   neither is anything while the repository has no package with tests.
+#   Git passes the remote name and URL as arguments ($1, $2, unused here) and one line per
+#   ref on stdin: "<local ref> <local sha> <remote ref> <remote sha>".
+#   Skip the tests with: SKIP_TESTS=1 git push   (or git push --no-verify)
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+set -euo pipefail
+
+if [ "${SKIP_TESTS:-0}" = "1" ]; then
+    echo "pre-push: SKIP_TESTS=1, not running the package tests." >&2
+    exit 0
+fi
+
+# 1 when the push updates main, otherwise 0. A deleted ref has an all-zero local SHA.
+run_tests=0
+while read -r _local_ref local_sha remote_ref _remote_sha; do
+    if [ "$remote_ref" = "refs/heads/main" ] && [ -n "${local_sha//0/}" ]; then
+        run_tests=1
+    fi
+done
+[ "$run_tests" -eq 0 ] && exit 0
+
+cd "$(git rev-parse --show-toplevel)"
+while IFS= read -r manifest; do
+    # The package's folder.
+    package=$(dirname "$manifest")
+    [ -d "$package/Tests" ] || continue
+    echo "pre-push: testing $package before pushing main…" >&2
+    # The tests' output; the file is kept only when they fail.
+    log=$(mktemp -t focusfinder-pre-push)
+    if swift test --package-path "$package" >"$log" 2>&1 </dev/null; then
+        tail -1 "$log" >&2
+        rm -f "$log"
+    else
+        tail -20 "$log" >&2
+        echo "pre-push: tests failed in $package (full log: $log); push stopped." >&2
+        echo "          Fix them, or push with SKIP_TESTS=1." >&2
+        exit 1
+    fi
+done < <(git ls-files -- 'Package.swift' '*/Package.swift')

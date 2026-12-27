@@ -14,5 +14,13 @@ Facilitates focusing and alignment of Celestron SCTs.
 * Presents the user with an option to specify which directions centering should finish in so that the gears are engaged.  The default is up and to the right.
 * Allows the camera image to be flipeped vertically and horizontally.  
 
+## Development
 
+Turn on the git hooks once per clone:
 
+```sh
+git config core.hooksPath .githooks
+brew install swiftlint shellcheck actionlint
+```
+
+They check each commit for secrets, license headers, large files and lint errors, and run the Swift package tests before a push to `main`. CI repeats the secret, header, lint and test checks. Claude Code formats the Swift files it edits with Xcode's `swift-format` (rules in `.swift-format`); for your own edits, run `xcrun swift-format format -i <file>`.

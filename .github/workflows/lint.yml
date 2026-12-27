@@ -1,0 +1,76 @@
+# .github/workflows/lint.yml
+#
+# Purpose:
+#   Static checks, all on Linux, where runners start at once: license headers and secrets
+#   (scripts/check-repo.py, the same check as the pre-commit hook), ShellCheck on the scripts and
+#   git hooks, actionlint on the workflows, and SwiftLint with the rules in .swiftlint.yml
+#   (errors fail the job, warnings are only listed).
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+name: Lint
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lint-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # SwiftLint's own Linux image, with the digest of that version. Change both together.
+  SWIFTLINT_IMAGE: "ghcr.io/realm/swiftlint:0.65.1@sha256:f47e083201e47a136cda5ae847595bfe00226c444ca226fa74fa5dc648a9b057"
+  # The actionlint release, and the SHA-256 of its linux_amd64 archive. Change both together.
+  ACTIONLINT_VERSION: "1.7.12"
+  ACTIONLINT_SHA256: "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8"
+
+jobs:
+  repository:
+    name: Headers, secrets, scripts and workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: License headers and secrets
+        run: python3 scripts/check-repo.py --all
+      # A step with "!cancelled()" runs even when an earlier check failed, so one run reports everything.
+      - name: ShellCheck
+        if: ${{ !cancelled() }}
+        run: shellcheck --severity=warning .githooks/* .github/scripts/*.sh .claude/hooks/*.sh
+      - name: actionlint
+        if: ${{ !cancelled() }}
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/actionlint.tar.gz" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          echo "${ACTIONLINT_SHA256}  $RUNNER_TEMP/actionlint.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/actionlint.tar.gz" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint" -color
+
+  swiftlint:
+    name: SwiftLint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint
+        # The repository is mounted read-only at its own path, so the annotations name the right files.
+        # SwiftLint fails when it finds no Swift files at all, hence the check first.
+        run: |
+          if [ -z "$(git ls-files -- '*.swift')" ]; then
+            echo "No Swift files yet."
+            exit 0
+          fi
+          docker run --rm --network none \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE:ro" -w "$GITHUB_WORKSPACE" \
+            --entrypoint swiftlint "$SWIFTLINT_IMAGE" lint --no-cache --reporter github-actions-logging
