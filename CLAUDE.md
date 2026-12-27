@@ -4,17 +4,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 FocusFinder is a macOS app that helps focus and align Celestron SCT telescopes, using a ZWO camera over USB and the mount through its NexStar+ hand controller, also over USB. README.md lists the intended functionality.
 
-**There is no app code yet**, only the hooks, lint rules and CI. When the first Swift package or Xcode project is added, update this file with the real architecture and drop this paragraph.
+The app was built against a simulated telescope and has not been tried on real hardware. `docs/HARDWARE-CHECKS.md` lists the open questions; the design is in `docs/superpowers/specs/`.
 
 ## Commands
 
 - Build or test everything, as CI does: `.github/scripts/build.sh build` or `.github/scripts/build.sh test`
 - One package: `swift test --package-path <package>`; a single test: add `--filter <TestName>`
-- Lint Swift: `swiftlint lint` (it fails with "no lintable files" while there is no Swift)
+- Regenerate the Xcode project after adding a file to `FocusFinder/` or changing `project.yml`: `xcodegen generate`
+- Run without hardware: start the app with `-simulated YES`; add `-simulatedFocusMotor NO` to try focusing by hand
+- Check a real hand control: `swift run --package-path Packages/FocusFinderKit hand-control-check` (`--move` turns the telescope: only when the user asks for it)
+- Lint Swift: `swiftlint lint`
 - Format Swift: `xcrun swift-format format -i <file>`
 - Lint scripts and workflows: `shellcheck --severity=warning .githooks/* .github/scripts/*.sh .claude/hooks/*.sh` and `actionlint`
 - License headers and secrets: `python3 scripts/check-repo.py --all` (tracked files), `--staged`, or a list of files
 - Turn on the git hooks, once per clone: `git config core.hooksPath .githooks`
+
+## Architecture
+
+All logic is in `Packages/FocusFinderKit`; the app (`FocusFinder/`) holds only the views, ZWO's driver and sleep/quit handling. The package's targets, each using those before it:
+
+- **FocusCore**: calculations without devices. `StarDetector` measures stars, `CenteringPlanner` plans moves, `FocusCurve` and `KnobGuide` judge focus.
+- **HandControl**: the serial port and the NexStar+ commands.
+- **Simulation**: a telescope that answers the hand control's real bytes and draws the camera's picture, so the same code runs against it and real devices.
+- **Telescope**: `Calibrator`, `Centerer` and `AutoFocuser` do the work, `MountMover` makes every mount move, and `TelescopeSession` ties them to the window.
+
+Things that are easy to get wrong:
+
+- **Every move ends with a confirmed stop**, also on errors and cancellation. Move the mount only through `MountMover.perform`, and the focuser only through `AutoFocuser`.
+- **Moves are judged by pictures that began after them.** `Frame.startTime` and all waiting use one `TelescopeClock`, which camera and session must share. `VideoCamera` reads all the time so that no old picture looks new.
+- **The mount may not be tracking**, so stars drift by up to 15″ a second. Measurements subtract the drift; anything slow loses the star.
+- **Scales differ a lot between telescopes.** On a C8 a step of the focus motor changes a star's radius by about 0.24 pixels. Derive step sizes from what the star does.
+- Positions are always unflipped picture pixels; `PictureGeometry` converts clicks. Positive azimuth is right, positive altitude is up.
+- Tests of moves use `VirtualClock`, which suits one task at a time. `SessionTests` need real time, sped up.
+- An unoptimized build takes over a second per picture of a real camera, so the scheme runs Release.
 
 ## Layout the tooling expects
 
@@ -23,7 +45,7 @@ FocusFinder is a macOS app that helps focus and align Celestron SCT telescopes, 
 - Swift packages: any tracked `Package.swift`. A package is tested only if it has a `Tests` folder; otherwise it is just built.
 - The app: `FocusFinder.xcodeproj` in the root, with a shared scheme `FocusFinder`. Its tests run only when a `FocusFinderTests` folder exists, and the scheme must then include them.
 - XcodeGen is optional. With a `project.yml` in the root, CI generates the project, and fails if a committed `.xcodeproj` differs from the result: run `xcodegen generate` after changing `project.yml` and never edit the project by hand.
-- Third-party code goes in `Vendor/`, which SwiftLint and the header check skip. The 2 MB limit on committed files still applies there.
+- Third-party code goes in `Vendor/`, which SwiftLint, the header check and the pre-commit size and whitespace checks skip. ZWO's library and its libusb are there; their README files name the sources.
 
 ## How the checks fit together
 

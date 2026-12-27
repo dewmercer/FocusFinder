@@ -14,6 +14,27 @@ Facilitates focusing and alignment of Celestron SCTs.
 * Presents the user with an option to specify which directions centering should finish in so that the gears are engaged.  The default is up and to the right.
 * Allows the camera image to be flipeped vertically and horizontally.  
 
+## Status
+
+First version. It works with a simulated telescope; it has not yet been tried on a real one. [docs/HARDWARE-CHECKS.md](docs/HARDWARE-CHECKS.md) lists what to check, and which questions are open.
+
+## Using the app
+
+You need macOS 15 or later. Connect the ZWO camera to the Mac by USB, and the NexStar+ hand control by the USB socket at its bottom. If the hand control isn't found, install *PL2303 Serial* from the App Store, which contains the driver for its USB chip.
+
+1. **Connect.** The app connects when it starts; press Connect after plugging something in later.
+2. **Focus.** With a Celestron focus motor, the app finds the sharpest point by itself. The motor must have been calibrated once with the hand control (Menu › Focuser › Calibration). Without a motor, the app asks for a small trial turn of the knob and then says which way and how far to turn.
+3. **Calibrate** with a star in the picture. The app moves the telescope a little in each direction and measures the backlash. Do it again after turning the camera or changing the optics.
+4. **Click a star** to center it. During an alignment on the hand control, press Align when the app says that the star is centered.
+
+**Stop** (Esc) stops all motors. If the app ever says that the telescope may still be moving, use the hand control or switch off the telescope.
+
+To try the app without a telescope, choose Telescope › Use Simulated Telescope.
+
+## Building
+
+Open `FocusFinder.xcodeproj` in Xcode 27 or later and run it. The project is generated: after changing `project.yml`, run `xcodegen generate`. To check a hand control without the app, run `swift run --package-path Packages/FocusFinderKit hand-control-check`.
+
 ## Development
 
 Turn on the git hooks once per clone:
@@ -24,3 +45,7 @@ brew install swiftlint shellcheck actionlint
 ```
 
 They check each commit for secrets, license headers, large files and lint errors, and run the Swift package tests before a push to `main`. CI repeats the secret, header, lint and test checks. Claude Code formats the Swift files it edits with Xcode's `swift-format` (rules in `.swift-format`); for your own edits, run `xcrun swift-format format -i <file>`.
+
+## Credits
+
+The app contains ZWO's ASI Camera SDK (MIT-style license) and libusb (LGPL 2.1); see [Vendor](Vendor). The hand control's motor commands were learned from [INDI](https://github.com/indilib/indi)'s Celestron driver.
