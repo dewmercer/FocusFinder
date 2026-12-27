@@ -75,3 +75,24 @@ struct TestTelescope {
     /// - Throws: `CameraError` when the camera is gone.
     func stars() async throws -> [Star] { StarDetector.stars(in: try await telescope.camera.nextFrame().image) }
 }
+
+/// A clock whose waits cancel the task that waits.
+final class CancellingClock: TelescopeClock {
+    /// The clock that counts the time.
+    let clock: VirtualClock
+
+    /// A clock that cancels.
+    /// - Parameter clock: The clock that counts the time.
+    init(clock: VirtualClock) { self.clock = clock }
+
+    /// The time in seconds.
+    var now: Double { clock.now }
+
+    /// Cancels the current task and waits.
+    /// - Parameter seconds: How long.
+    /// - Throws: `CancellationError`.
+    func sleep(_ seconds: Double) async throws {
+        withUnsafeCurrentTask { $0?.cancel() }
+        try await clock.sleep(seconds)
+    }
+}

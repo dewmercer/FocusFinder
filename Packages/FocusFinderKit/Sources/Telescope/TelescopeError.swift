@@ -25,6 +25,8 @@ public enum TelescopeError: LocalizedError, Equatable, Sendable {
     case stopNotConfirmed
     /// The sharpest focus lies beyond the focus motor's limits.
     case focusBeyondLimits
+    /// The focus motor stands still although it hasn't arrived.
+    case focuserStuck
     /// The star's size didn't show where the focus is.
     case focusNotFound
 
@@ -41,6 +43,7 @@ public enum TelescopeError: LocalizedError, Equatable, Sendable {
         case .stopNotConfirmed:
             "The telescope may still be moving! Stop it with the hand control, or switch off its power."
         case .focusBeyondLimits: "The sharpest focus is beyond the focus motor's limits."
+        case .focuserStuck: "The focus motor doesn't get on. Check that nothing blocks it."
         case .focusNotFound: "Couldn't find the sharpest focus. Try a brighter star, or wait for steadier air."
         }
     }

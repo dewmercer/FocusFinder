@@ -21,8 +21,8 @@ public final class SerialPort: SerialTransport, @unchecked Sendable {
     /// The longest time to wait for the line to become quiet, in seconds.
     private static let longestDrain = 3.5
 
-    /// The queue that everything runs on.
-    private let queue = DispatchQueue(label: "org.davemercer.FocusFinder.SerialPort")
+    /// The queue that everything runs on. Its priority is high because a motor's stop must not wait for other work.
+    private let queue = DispatchQueue(label: "org.davemercer.FocusFinder.SerialPort", qos: .userInteractive)
     /// The open port, or nil once it is closed. Only used on `queue`.
     private var descriptor: Int32?
     /// Whether bytes of a failed exchange may still arrive. Only used on `queue`.

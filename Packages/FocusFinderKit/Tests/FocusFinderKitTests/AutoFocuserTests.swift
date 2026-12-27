@@ -1,0 +1,93 @@
+// Packages/FocusFinderKit/Tests/FocusFinderKitTests/AutoFocuserTests.swift
+//
+// Purpose:
+//   Tests of focusing with the motor, on the simulated telescope.
+//
+// Copyright (c) 2026 David Mercer
+// SPDX-License-Identifier: MIT
+
+import FocusCore
+import HandControl
+import Simulation
+import Telescope
+import Testing
+
+/// Focusing with the motor.
+@Suite struct AutoFocuserTests {
+    /// A telescope with a bright star and a focus motor.
+    /// - Parameter focus: The focuser.
+    /// - Returns: The telescope.
+    /// - Throws: `CameraError`, which the simulation doesn't.
+    private func telescope(_ focus: SimulatedTelescope.Focus) async throws -> TestTelescope {
+        try await TestTelescope { setup in
+            setup.stars = [.init(position: TestTelescope.center, brightness: 1_500_000)]
+            setup.focus = focus
+        }
+    }
+
+    /// Focuses.
+    /// - Parameters:
+    ///   - test: The telescope.
+    ///   - clock: The clock to use, or nil for the telescope's own.
+    /// - Returns: The star's size at the end.
+    /// - Throws: What the focuser throws.
+    private func focus(_ test: TestTelescope, clock: (any TelescopeClock)? = nil) async throws -> Double {
+        try await test.watcher.followStarNearestCenter()
+        return try await AutoFocuser(handControl: test.control, watcher: test.watcher, clock: clock ?? test.clock)
+            .run { _ in }
+    }
+
+    /// The sharpest position is found from either side, from close by, and in spite of backlash.
+    @Test(arguments: [-1500.0, -300, 0, 100, 1500], [0.0, 150])
+    func findsBestFocus(offset: Double, backlash: Double) async throws {
+        let best = 20000.0
+        let test = try await telescope(
+            .init(position: best + offset, best: best, limits: 2000...40000, backlash: backlash))
+        let size = try await focus(test)
+        // The focus itself, behind the backlash, has to be right; the motor's position may differ.
+        #expect(abs(test.telescope.defocus) < 25)
+        #expect(size < 4 && !test.telescope.isMoving)
+    }
+
+    /// When the best focus is out of reach, the user is told and the motor stays within its limits.
+    @Test(arguments: [19000...20500, 21500...24000])
+    func reportsFocusBeyondLimits(limits: ClosedRange<Int>) async throws {
+        let isBelow = limits.upperBound < 21000
+        let test = try await telescope(
+            .init(position: isBelow ? 20000 : 22000, best: isBelow ? 21200 : 21000, limits: limits))
+        await #expect(throws: TelescopeError.focusBeyondLimits) { _ = try await focus(test) }
+        let position = try await test.control.focuserPosition()
+        #expect(limits.contains(position) && !test.telescope.isMoving)
+    }
+
+    /// A best focus close to a limit is still found.
+    @Test func findsFocusNearLimit() async throws {
+        let test = try await telescope(.init(position: 19000, best: 20000, limits: 2000...20150))
+        _ = try await focus(test)
+        #expect(abs(test.telescope.defocus) < 40)
+    }
+
+    /// Cancelling stops the motor on its way.
+    @Test func stopsWhenCancelled() async throws {
+        let test = try await telescope(.init(position: 19000, best: 20000, limits: 2000...40000))
+        try await test.watcher.followStarNearestCenter()
+        let focuser = AutoFocuser(
+            handControl: test.control, watcher: test.watcher, clock: CancellingClock(clock: test.clock))
+        let task = Task { try await focuser.run { _ in } }
+        await #expect(throws: CancellationError.self) { _ = try await task.value }
+        #expect(!test.telescope.isMoving)
+    }
+
+    /// Without calibration by the hand control, the motor isn't moved.
+    @Test func needsCalibratedFocuser() async throws {
+        let test = try await telescope(.init(limits: nil))
+        await #expect(throws: HandControlError.focuserNotCalibrated) { _ = try await focus(test) }
+    }
+
+    /// A focuser that changes nothing doesn't keep the app busy for ever.
+    @Test func givesUpWithoutEffect() async throws {
+        let test = try await telescope(
+            .init(position: 20000, best: 20000, limits: 2000...40000, backlash: 1_000_000))
+        await #expect(throws: TelescopeError.focusNotFound) { _ = try await focus(test) }
+    }
+}

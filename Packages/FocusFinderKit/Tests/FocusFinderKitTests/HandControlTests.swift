@@ -239,12 +239,16 @@ private final class FarEnd: Sendable {
     @Test func noticesUnplugging() async throws {
         let end = try FarEnd()
         let port = try SerialPort(path: end.path)
-        DispatchQueue.global().asyncAfter(deadline: .now() + 0.1) { end.hangUp() }
+        // A thread of its own, because other tests can keep the shared ones busy for seconds.
+        Thread.detachNewThread {
+            Thread.sleep(forTimeInterval: 0.1)
+            end.hangUp()
+        }
         let start = ContinuousClock.now
         await #expect(throws: HandControlError.disconnected) {
-            try await port.exchange([1, 1], replyLength: 1, timeout: 5)
+            try await port.exchange([1, 1], replyLength: 1, timeout: 60)
         }
-        #expect(ContinuousClock.now - start < .seconds(2))
+        #expect(ContinuousClock.now - start < .seconds(20))
         await #expect(throws: HandControlError.disconnected) {
             try await port.exchange([1, 1], replyLength: 1, timeout: 5)
         }

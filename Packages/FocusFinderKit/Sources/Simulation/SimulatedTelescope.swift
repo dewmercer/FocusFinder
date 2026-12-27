@@ -196,6 +196,9 @@ public final class SimulatedTelescope: Sendable {
         withState { $0.speeds != PerAxis(azimuth: 0, altitude: 0) || $0.focus.motor != $0.focusTarget }
     }
 
+    /// How far the focus is from its best; negative below it.
+    public var defocus: Double { view().defocus }
+
     /// Turns the focus knob by hand.
     /// - Parameter turns: How far; positive for clockwise.
     public func turnKnob(_ turns: Double) { withState { $0.knob += turns * Self.focusPerTurn } }

@@ -47,27 +47,6 @@ import Testing
     }
 }
 
-/// A clock whose first wait cancels the task that waits.
-private final class CancellingClock: TelescopeClock {
-    /// The clock that counts the time.
-    let clock: VirtualClock
-
-    /// A clock that cancels.
-    /// - Parameter clock: The clock that counts the time.
-    init(clock: VirtualClock) { self.clock = clock }
-
-    /// The time in seconds.
-    var now: Double { clock.now }
-
-    /// Cancels the current task and waits.
-    /// - Parameter seconds: How long.
-    /// - Throws: `CancellationError`.
-    func sleep(_ seconds: Double) async throws {
-        withUnsafeCurrentTask { $0?.cancel() }
-        try await clock.sleep(seconds)
-    }
-}
-
 /// A clock during whose waits the hand control's cable is pulled.
 private struct UnpluggingClock: TelescopeClock {
     /// The clock that counts the time.
