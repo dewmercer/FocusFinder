@@ -5,8 +5,8 @@
 #   Checks the staged changes before each commit and stops the commit when it finds:
 #     - signing material or secrets, or a source file without the license header
 #       (scripts/check-repo.py, the same check CI runs);
-#     - a file larger than MAX_BYTES;
-#     - leftover merge-conflict markers or whitespace errors (git diff --check);
+#     - a file larger than MAX_BYTES, except in Vendor/;
+#     - leftover merge-conflict markers or whitespace errors (git diff --check), except in Vendor/;
 #     - SwiftLint errors in the staged Swift files (only when swiftlint is installed);
 #     - ShellCheck warnings in the staged shell scripts (only when shellcheck is installed);
 #     - actionlint errors when a workflow is staged (only when actionlint is installed).
@@ -43,7 +43,7 @@ shell_files=()
 workflows=0
 for file in "${staged[@]}"; do
     size=$(git cat-file -s ":$file" 2>/dev/null || echo 0)
-    if [ "$size" -gt "$MAX_BYTES" ]; then
+    if [ "$size" -gt "$MAX_BYTES" ] && [[ "$file" != Vendor/* ]]; then
         echo "pre-commit: $file is $((size / 1024)) KB, over the $((MAX_BYTES / 1024)) KB limit." >&2
         failed=1
     fi
@@ -55,7 +55,7 @@ for file in "${staged[@]}"; do
 done
 
 # 3. Conflict markers and whitespace errors in the added lines.
-if ! git diff --cached --check >&2; then
+if ! git diff --cached --check -- . ':!Vendor' >&2; then
     echo "pre-commit: fix the conflict markers or whitespace errors above." >&2
     failed=1
 fi

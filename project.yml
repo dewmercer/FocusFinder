@@ -1,0 +1,94 @@
+# project.yml
+#
+# Purpose:
+#   XcodeGen specification of the Xcode project. It is the source of truth: run "xcodegen generate" after changing
+#   it, and never edit FocusFinder.xcodeproj by hand.
+#
+# Copyright (c) 2026 David Mercer
+# SPDX-License-Identifier: MIT
+
+name: FocusFinder
+options:
+  bundleIdPrefix: org.davemercer
+  deploymentTarget:
+    macOS: "15.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    DEVELOPMENT_TEAM: 439DFSB44F
+    CODE_SIGN_STYLE: Automatic
+packages:
+  FocusFinderKit:
+    path: Packages/FocusFinderKit
+schemes:
+  # Shared, because .github/scripts/build.sh and the workflows need it. Run uses Release: without optimization a
+  # single picture from a real camera takes more than a second.
+  FocusFinder:
+    build:
+      targets:
+        FocusFinder: all
+    run:
+      config: Release
+    archive:
+      config: Release
+targets:
+  FocusFinder:
+    type: application
+    platform: macOS
+    sources:
+      - path: FocusFinder
+        excludes:
+          - Support
+      # License texts that the window about the app opens.
+      - path: Vendor/ZWO/LICENSE.txt
+        buildPhase: resources
+      - path: Vendor/libusb/COPYING
+        buildPhase: resources
+    dependencies:
+      - package: FocusFinderKit
+        product: FocusCore
+      - package: FocusFinderKit
+        product: HandControl
+      - package: FocusFinderKit
+        product: Simulation
+      - package: FocusFinderKit
+        product: Telescope
+      # ZWO's camera library and the libusb that it loads, both for Apple and Intel processors.
+      - framework: Vendor/ZWO/lib/libASICamera2.dylib
+        embed: true
+        codeSign: true
+      - framework: Vendor/libusb/libusb-1.0.0.dylib
+        embed: true
+        codeSign: true
+      - sdk: IOKit.framework
+    info:
+      path: FocusFinder/Support/Info.plist
+      properties:
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSApplicationCategoryType: public.app-category.utilities
+        LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
+        NSHumanReadableCopyright: Copyright © 2026 David Mercer. MIT License.
+        ITSAppUsesNonExemptEncryption: false
+    entitlements:
+      path: FocusFinder/Support/FocusFinder.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        # The camera and the hand control's serial port.
+        com.apple.security.device.usb: true
+        com.apple.security.device.serial: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: org.davemercer.FocusFinder
+        GENERATE_INFOPLIST_FILE: NO
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_OBJC_BRIDGING_HEADER: FocusFinder/Camera/Camera-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/ZWO/include
+        LIBRARY_SEARCH_PATHS:
+          - $(SRCROOT)/Vendor/ZWO/lib
+          - $(SRCROOT)/Vendor/libusb
+        LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
