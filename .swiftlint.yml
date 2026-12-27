@@ -25,6 +25,15 @@ disabled_rules:
   - opening_brace      # swift-format places braces, on their own line after a wrapped signature.
   - large_tuple        # Small tuples are used for geometry and RGB values.
 
+# Rules switched on besides the defaults.
+opt_in_rules:
+  - missing_docs       # Every declaration has a documentation comment.
+
+# Applies at every access level, as an error. Members of a type that inherits or conforms to something are
+# not checked (SwiftLint's default): it cannot tell a SwiftUI 'body' or an override from the type's own members.
+missing_docs:
+  error: [open, public, package, internal, fileprivate, private]
+
 # Longest line, in characters. swift-format wraps code at 120; what is left is mostly long strings.
 line_length:
   warning: 200

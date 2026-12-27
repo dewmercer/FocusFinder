@@ -2,8 +2,8 @@
 # scripts/check-repo.py
 #
 # Purpose:
-#   Repository hygiene checks shared by the pre-commit hook and CI: source files must carry the MIT copyright and
-#   SPDX header, and no secret (signing keys, API tokens, private keys) may be committed.
+#   Repository hygiene checks shared by the git hook, the Claude Code hook and CI: source files must start with their
+#   path and carry a Purpose comment, the MIT copyright and the SPDX identifier, and no secret (signing keys, API tokens, private keys) may be committed.
 #
 # Copyright (c) 2026 David Mercer
 # SPDX-License-Identifier: MIT
@@ -23,12 +23,17 @@ import re
 import subprocess
 import sys
 
+# The repository's root folder: the parent of this script's folder.
+ROOT = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 # The extensions of files that must carry the header (data, resource and project files are left out).
 SOURCE_EXTENSIONS = {".swift", ".h", ".c", ".m", ".mm", ".metal", ".py", ".sh", ".yml", ".yaml"}
 # How many lines from the top the header must appear within (a shebang or XML declaration may come first).
 HEADER_LINES = 25
-# The header's two required markers.
-HEADER_MARKERS = ("SPDX-License-Identifier:", "Copyright (c)")
+# The header's required markers, besides the path.
+HEADER_MARKERS = ("Purpose:", "Copyright (c)", "SPDX-License-Identifier:")
+# How many lines from the top the file's path must appear within: a shebang or Swift's "swift-tools-version" line,
+# which must come first, may precede it.
+PATH_LINES = 2
 
 # File names that hold secrets and must never be committed, matched against the path's last component.
 FORBIDDEN_NAMES = re.compile(
@@ -76,8 +81,11 @@ def check_text(path, text):
     if needs_header(path):
         head = "\n".join(text.splitlines()[:HEADER_LINES])
         missing = [marker for marker in HEADER_MARKERS if marker not in head]
+        # The path stands alone in a comment: "// path", "# path", "/* path" or " * path".
+        if path not in [line.strip().lstrip("/*#").strip() for line in text.splitlines()[:PATH_LINES]]:
+            missing.insert(0, "its path on the first line")
         if missing:
-            problems.append(f"{path}: header lacks {' and '.join(repr(m) for m in missing)} "
+            problems.append(f"{path}: header lacks {', '.join(missing)} "
                             "(expected: path, Purpose:, Copyright (c) 2026 David Mercer, SPDX-License-Identifier: MIT)")
     for description, pattern in FORBIDDEN_CONTENT:
         if pattern.search(text):
@@ -156,7 +164,8 @@ def main(argv):
     elif argv == ["--all"]:
         files = tracked_files()
     elif argv and not any(a.startswith("-") for a in argv):
-        files = [(path.replace(os.sep, "/"), read(path)) for path in argv]
+        # Named relative to the repository's root, whatever folder this runs from, as the header has to be.
+        files = [(os.path.relpath(os.path.realpath(path), ROOT).replace(os.sep, "/"), read(path)) for path in argv]
     else:
         print(__doc__.strip(), file=sys.stderr)
         return 2

@@ -27,7 +27,7 @@ FocusFinder is a macOS app that helps focus and align Celestron SCT telescopes, 
 
 ## How the checks fit together
 
-- `scripts/check-repo.py` is the one header and secret check, shared by `pre-commit` and the Lint workflow. `.claude/hooks/check-license-header.py` has its own copy of the `SOURCE_EXTENSIONS` list; change both together.
+- `scripts/check-repo.py` is the one header and secret check, shared by `pre-commit`, the Lint workflow and the Claude Code hook (`.claude/hooks/check-header.sh`).
 - Formatting is applied only by the Claude Code hook (`.claude/hooks/format-swift.sh`), which rewrites each Swift file after an edit and reports SwiftLint findings. Neither the git hooks nor CI check formatting. `.swiftlint.yml` turns off the rules that conflict with `.swift-format`.
 - SwiftLint errors stop a commit and fail CI; warnings don't.
 - `pre-push` runs the package tests only for pushes to `main` (skip with `SKIP_TESTS=1`).
@@ -36,7 +36,7 @@ FocusFinder is a macOS app that helps focus and align Celestron SCT telescopes, 
 
 ## Conventions
 
-- Every source, script and YAML file starts with its path, a `Purpose:` comment, `Copyright (c) 2026 David Mercer` and `SPDX-License-Identifier: MIT`. `check-repo.py` enforces the last two.
-- Constants, static variables and functions are documented, including valid ranges, parameters, return values and errors thrown.
+- Every source, script and YAML file starts with its path, a `Purpose:` comment, `Copyright (c) 2026 David Mercer` and `SPDX-License-Identifier: MIT`. `check-repo.py` enforces all four. The path may be on the second line, after a shebang or the `swift-tools-version` line of a `Package.swift`.
+- Constants, static variables and functions are documented, including valid ranges, parameters, return values and errors thrown. SwiftLint's `missing_docs` only checks that a `///` comment exists, and skips the members of types that inherit or conform to something, so the rest is up to you.
 - Data from a third-party source is credited in the app.
 - Commit subjects are short and imperative, at most 72 characters, without a full stop (`commit-msg` checks the length and the full stop).
