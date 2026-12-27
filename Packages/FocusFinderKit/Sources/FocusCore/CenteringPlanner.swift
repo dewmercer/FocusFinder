@@ -32,7 +32,7 @@ public enum CenteringPlanner {
             // Each axis may use its share of the tolerance; together they stay within it.
             let isClose = abs(motion[axis]) * calibration.response[axis].length <= tolerance / 2
             return moves(
-                axis, distance: motion[axis], isClose: isClose, backlash: calibration.backlash[axis],
+                axis, distance: isClose ? 0 : motion[axis], backlash: calibration.backlash[axis],
                 finish: finish[axis], last: lastDirection[axis])
         }
     }
@@ -40,19 +40,19 @@ public enum CenteringPlanner {
     /// Plans the moves of one axis.
     /// - Parameters:
     ///   - axis: The axis.
-    ///   - distance: How far it has to turn, in arcseconds; negative for the negative direction.
-    ///   - isClose: Whether that is little enough to leave as it is.
+    ///   - distance: How far it has to turn, in arcseconds; negative for the negative direction, and 0 when it is
+    ///     close enough.
     ///   - backlash: Its backlash in arcseconds. Valid range: 0 or more.
     ///   - finish: The direction of its last move.
     ///   - last: Which way it moved last, or nil when that isn't known.
     /// - Returns: No, one or two moves.
     private static func moves(
-        _ axis: Axis, distance: Double, isClose: Bool, backlash: Double, finish: Direction, last: Direction?
+        _ axis: Axis, distance: Double, backlash: Double, finish: Direction, last: Direction?
     ) -> [AxisMove] {
-        if isClose, last == finish { return [] }
+        if distance == 0, last == finish { return [] }
         // Positive when the star is reached by moving in the finish direction.
         let ahead = distance * Double(finish.rawValue)
-        if ahead > 0, !isClose {
+        if ahead > 0 {
             let slack = last == finish ? 0 : backlash
             return [AxisMove(axis: axis, direction: finish, arcseconds: ahead + slack)]
         }
