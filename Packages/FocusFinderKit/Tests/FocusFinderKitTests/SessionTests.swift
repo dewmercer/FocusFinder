@@ -1,0 +1,246 @@
+// Packages/FocusFinderKit/Tests/FocusFinderKitTests/SessionTests.swift
+//
+// Purpose:
+//   Tests of the session that ties camera, mount and focus together, in accelerated real time.
+//
+// Copyright (c) 2026 David Mercer
+// SPDX-License-Identifier: MIT
+
+import FocusCore
+import Foundation
+import HandControl
+import Simulation
+import Telescope
+import Testing
+
+/// Real time that runs faster, since camera and mount work at the same time here.
+private struct FastClock: TelescopeClock {
+    /// How many times faster it runs.
+    private static let factor = 4.0
+    /// The real clock.
+    private let clock = SystemClock()
+
+    /// The time in fast seconds.
+    var now: Double { clock.now * Self.factor }
+
+    /// Waits.
+    /// - Parameter seconds: How long, in fast seconds.
+    /// - Throws: `CancellationError` when the task is cancelled.
+    func sleep(_ seconds: Double) async throws { try await clock.sleep(seconds / Self.factor) }
+}
+
+/// The session.
+@MainActor @Suite(.serialized) struct SessionTests {
+    /// The simulated telescope's time.
+    private let clock = FastClock()
+    /// Settings that nothing else uses.
+    private let settings: UserDefaults
+    /// Where the star is at the start.
+    private let place = Vector2(x: 310, y: 130)
+
+    /// Prepares empty settings.
+    /// - Throws: An error when the system refuses them.
+    init() throws { settings = try #require(UserDefaults(suiteName: "FocusFinderTests-\(UUID().uuidString)")) }
+
+    /// A telescope with one star away from the center.
+    /// - Parameter change: Changes the setup.
+    /// - Returns: The telescope.
+    private func telescope(_ change: (inout SimulatedTelescope.Setup) -> Void = { _ in }) -> SimulatedTelescope {
+        var setup = SimulatedTelescope.Setup(
+            width: 480, height: 360, stars: [.init(position: place, brightness: 1_000_000)],
+            response: TestTelescope.response, backlash: PerAxis(azimuth: 50, altitude: 30), noise: 30)
+        change(&setup)
+        return SimulatedTelescope(setup, clock: clock)
+    }
+
+    /// A session with a telescope, connected and showing pictures.
+    /// - Parameter telescope: The telescope.
+    /// - Returns: The session.
+    /// - Throws: An error when no picture comes.
+    private func session(_ telescope: SimulatedTelescope) async throws -> TelescopeSession {
+        let session = TelescopeSession(equipment: .simulated(telescope), settings: settings, clock: clock)
+        await session.connect()
+        try await wait { session.frame != nil }
+        return session
+    }
+
+    /// Waits until something is true.
+    /// - Parameter condition: What to wait for.
+    /// - Throws: An error when it takes more than a minute.
+    private func wait(until condition: () -> Bool) async throws {
+        let deadline = ContinuousClock.now + .seconds(60)
+        while !condition() {
+            try #require(ContinuousClock.now < deadline, "Waited too long")
+            try await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// Saves the calibration that fits the usual telescope.
+    private func saveCalibration() {
+        var saved = SessionSettings()
+        saved.calibration = MountCalibration(
+            response: TestTelescope.response, backlash: PerAxis(azimuth: 50, altitude: 30))
+        saved.save(to: settings)
+    }
+
+    /// Before calibrating, a click only chooses the star and says what to do first.
+    @Test func asksForCalibrationFirst() async throws {
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.click(at: place + Vector2(x: 8, y: -6))
+        #expect(session.message.contains("Calibrate first") && session.activity == .idle)
+        #expect(session.chosenStar != nil && !telescope.isMoving)
+        #expect(await session.shutDown())
+    }
+
+    /// A click where there is no star does nothing but say so.
+    @Test func reportsClickOnEmptySky() async throws {
+        saveCalibration()
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.click(at: Vector2(x: 60, y: 300))
+        #expect(session.message.contains("No star there") && session.activity == .idle)
+        #expect(await session.shutDown())
+    }
+
+    /// Calibrating and then clicking on the star brings it to the center.
+    @Test func calibratesAndCenters() async throws {
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.calibrate()
+        #expect(session.activity == .calibrating)
+        try await wait { session.activity == .idle }
+        #expect(session.calibration != nil, "\(session.message)")
+
+        let star = try #require(session.stars.first)
+        session.click(at: star.position)
+        #expect(session.activity == .centering)
+        try await wait { session.activity == .idle }
+        #expect(session.message.contains("Centered"))
+        let time = clock.now
+        try await wait { (session.frame?.startTime ?? 0) > time }
+        #expect((try #require(session.stars.first).position - TestTelescope.center).length < 6)
+        #expect(await session.shutDown())
+    }
+
+    /// Stop ends centering at once, with the motors standing still.
+    @Test func stops() async throws {
+        saveCalibration()
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.click(at: place)
+        try await wait { telescope.isMoving }
+        session.stop()
+        try await wait { session.activity == .idle }
+        #expect(!telescope.isMoving && session.message == "Stopped.")
+        #expect(await session.shutDown())
+    }
+
+    /// Shutting down in the middle of a move stops the motors and turns the camera off.
+    @Test func shutsDown() async throws {
+        saveCalibration()
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.click(at: place)
+        try await wait { telescope.isMoving }
+        #expect(await session.shutDown())
+        #expect(!telescope.isMoving && session.camera == .disconnected && session.mount == .disconnected)
+        await #expect(throws: CameraError.disconnected) { try await telescope.camera.nextFrame() }
+    }
+
+    /// When the hand control's cable is pulled during a move, the warning stays on screen.
+    @Test func warnsWhenUnpluggedDuringMove() async throws {
+        saveCalibration()
+        let telescope = telescope()
+        let session = try await session(telescope)
+        session.click(at: place)
+        try await wait { telescope.isMoving }
+        telescope.unplug()
+        try await wait { session.activity == .idle }
+        #expect(session.message.contains("may still be moving") && session.mount == .disconnected)
+        #expect(await session.shutDown() == false)
+    }
+
+    /// A failed calibration leaves the earlier one in place.
+    @Test func keepsCalibrationAfterFailure() async throws {
+        saveCalibration()
+        let session = try await session(telescope { $0.stars = [] })
+        let before = session.calibration
+        session.calibrate()
+        try await wait { session.activity == .idle }
+        #expect(session.calibration == before && before != nil && session.message.contains("No star"))
+        #expect(await session.shutDown())
+    }
+
+    /// Settings are the same in the next session.
+    @Test func remembersSettings() throws {
+        let session = TelescopeSession(equipment: .simulated(telescope()), settings: settings, clock: clock)
+        #expect(session.settings.finish == PerAxis(azimuth: .positive, altitude: .positive))
+        session.settings.finish.altitude = .negative
+        session.settings.flipsHorizontally = true
+        session.settings.exposure = 0.5
+        let next = TelescopeSession(equipment: .simulated(telescope()), settings: settings, clock: clock)
+        #expect(next.settings == session.settings && next.settings.finish.altitude == .negative)
+    }
+
+    /// The motor focuses when there is one.
+    @Test func focusesWithMotor() async throws {
+        let telescope = telescope {
+            $0.focus = .init(position: 19400, best: 20000, limits: 2000...40000)
+        }
+        let session = try await session(telescope)
+        session.focus()
+        #expect(session.activity == .focusing)
+        try await wait { session.activity == .idle }
+        #expect(session.message.contains("In focus") && abs(telescope.defocus) < 40, "\(session.message)")
+        #expect(await session.shutDown())
+    }
+
+    /// Without a motor, following the advice leads to the best focus.
+    @Test func guidesHand() async throws {
+        let telescope = telescope { $0.focus = .init(position: 20600, best: 20000, hasMotor: false) }
+        let session = try await session(telescope)
+        session.focus()
+        try await wait { session.activity == .guiding && session.advice != nil }
+        guard case .trialTurn(let turns, let way) = session.advice else {
+            Issue.record("Expected a trial turn")
+            return
+        }
+        /// Turns the knob and waits for pictures of the result.
+        /// - Parameters:
+        ///   - turns: How far.
+        ///   - way: Which way.
+        /// - Throws: An error when no picture comes.
+        func turn(_ turns: Double, _ way: KnobGuide.Turn) async throws {
+            telescope.turnKnob(way == .clockwise ? turns : -turns)
+            let time = clock.now
+            try await wait { (session.frame?.startTime ?? 0) > time + 2.5 }
+        }
+        try await turn(turns, way)
+        session.trialDone()
+        try await wait { if case .turn = session.advice { true } else { false } }
+        for _ in 0..<30 {
+            guard case .turn(_, let way) = session.advice else { break }
+            try await turn(0.1, way)
+        }
+        #expect(session.advice == .inFocus && abs(telescope.defocus) < 150, "\(session.message)")
+        #expect(session.settings.sizePerTurn != nil)
+        session.stop()
+        try await wait { session.activity == .idle }
+        #expect(await session.shutDown())
+    }
+
+    /// With only a camera the app is still useful, and says what is missing.
+    @Test func worksWithCameraOnly() async throws {
+        let telescope = telescope()
+        let equipment = Equipment(
+            makeCamera: { telescope.camera }, openHandControl: { _ in throw HandControlError.notFound })
+        let session = TelescopeSession(equipment: equipment, settings: settings, clock: clock)
+        await session.connect()
+        try await wait { session.frame != nil }
+        #expect(session.message.contains("No hand control found") && session.mount == .disconnected)
+        session.click(at: place)
+        #expect(session.message.contains("Connect the hand control") && session.chosenStar != nil)
+        #expect(await session.shutDown())
+    }
+}

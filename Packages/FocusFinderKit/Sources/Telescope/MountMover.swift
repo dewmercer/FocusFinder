@@ -18,6 +18,8 @@ public actor MountMover {
     private let handControl: HandControl
     /// The clock that moves are timed with.
     private let clock: any TelescopeClock
+    /// The axes that were told to move and haven't confirmed a stop since.
+    public private(set) var mayBeMoving: Set<Axis> = []
     /// Which way each axis moved last, or nil when it hasn't moved yet.
     public private(set) var lastDirection = PerAxis<Direction?>(azimuth: nil, altitude: nil)
 
@@ -38,6 +40,7 @@ public actor MountMover {
         precondition(move.seconds <= AxisMove.longest)
         try Task.checkCancellation()
         lastDirection[move.axis] = move.direction
+        mayBeMoving.insert(move.axis)
         let result: Result<Void, any Error>
         do {
             let start = clock.now
@@ -65,7 +68,10 @@ public actor MountMover {
     /// - Parameter axis: The axis.
     /// - Returns: Whether the hand control confirmed it.
     private func stop(_ axis: Axis) async -> Bool {
-        for _ in 0..<Self.stopAttempts where (try? await handControl.stop(axis)) != nil { return true }
+        for _ in 0..<Self.stopAttempts where (try? await handControl.stop(axis)) != nil {
+            mayBeMoving.remove(axis)
+            return true
+        }
         return false
     }
 }

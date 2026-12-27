@@ -61,6 +61,8 @@ public actor StarWatcher {
         self.clock = clock
     }
 
+    /// Where the star was seen last or is expected, in pixels; nil before a star was chosen.
+    public var position: Vector2? { target?.position }
     /// The middle of the picture in pixels.
     public var center: Vector2 { pictureSize * 0.5 }
     /// The picture's shorter side in pixels.
