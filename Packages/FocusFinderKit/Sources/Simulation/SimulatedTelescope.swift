@@ -186,7 +186,8 @@ public final class SimulatedTelescope: Sendable {
         state = Mutex(
             State(
                 time: now, start: now,
-                axes: PerAxis(azimuth: Gear(play: setup.backlash.azimuth), altitude: Gear(play: setup.backlash.altitude)),
+                axes: PerAxis(
+                    azimuth: Gear(play: setup.backlash.azimuth), altitude: Gear(play: setup.backlash.altitude)),
                 focus: focus, focusTarget: setup.focus.position))
     }
 

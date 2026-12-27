@@ -96,7 +96,8 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
         try await control.stop(.azimuth)
         #expect(
             transport.commands == [
-                [0x50, 2, 0x10, 0x24, 3, 0, 0, 0], [0x50, 2, 0x11, 0x25, 5, 0, 0, 0], [0x50, 2, 0x10, 0x24, 0, 0, 0, 0],
+                [0x50, 2, 0x10, 0x24, 3, 0, 0, 0], [0x50, 2, 0x11, 0x25, 5, 0, 0, 0],
+                [0x50, 2, 0x10, 0x24, 0, 0, 0, 0],
             ])
     }
 

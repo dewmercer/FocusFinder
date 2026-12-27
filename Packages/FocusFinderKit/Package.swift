@@ -17,13 +17,16 @@ let package = Package(
         .library(name: "FocusCore", targets: ["FocusCore"]),
         .library(name: "HandControl", targets: ["HandControl"]),
         .library(name: "Simulation", targets: ["Simulation"]),
+        .library(name: "Telescope", targets: ["Telescope"]),
         .executable(name: "hand-control-check", targets: ["HandControlCheck"]),
     ],
     targets: [
         .target(name: "FocusCore"),
         .target(name: "HandControl", dependencies: ["FocusCore"]),
         .target(name: "Simulation", dependencies: ["FocusCore", "HandControl"]),
+        .target(name: "Telescope", dependencies: ["FocusCore", "HandControl", "Simulation"]),
         .executableTarget(name: "HandControlCheck", dependencies: ["HandControl"]),
-        .testTarget(name: "FocusFinderKitTests", dependencies: ["FocusCore", "HandControl", "Simulation"]),
+        .testTarget(
+            name: "FocusFinderKitTests", dependencies: ["FocusCore", "HandControl", "Simulation", "Telescope"]),
     ]
 )
