@@ -76,7 +76,8 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
     /// Connecting reports versions and whether the mount is aligned.
     @Test func connects() async throws {
         let info = try await HandControl(transport: ScriptedTransport(mountAnswers)).connect()
-        let expected = HandControlInfo(version: "5.31", azimuthMotor: "7.11", altitudeMotor: "7.11", isAligned: false)
+        let expected = HandControlInfo(
+            version: "5.31", azimuthMotor: "7.11", altitudeMotor: "7.11", isAligned: false)
         #expect(info == expected)
     }
 
