@@ -1,7 +1,7 @@
 // Packages/FocusFinderKit/Tests/FocusFinderKitTests/TestTelescope.swift
 //
 // Purpose:
-//   A simulated telescope with everything around it, for the tests of calibrating, centering and focusing.
+//   A simulated telescope with everything around it, for the tests of focusing.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
@@ -37,37 +37,30 @@ struct TestTelescope {
     let telescope: SimulatedTelescope
     /// The hand control.
     let control: HandControl
-    /// Moves the mount.
-    let mover: MountMover
     /// Watches the star.
     let watcher: StarWatcher
 
     /// The picture's middle, which is also where the star is at the start unless a test says otherwise.
     static let center = Vector2(x: 240, y: 180)
-    /// A picture that is turned by 30° and mirrored, at 0.4 pixels for each arcsecond.
-    static let response = PerAxis(azimuth: Vector2(x: -0.346, y: 0.2), altitude: Vector2(x: 0.2, y: 0.346))
 
     /// Starts a telescope and its camera.
-    /// - Parameter change: Changes the usual setup: one star in the middle, motors that are not quite as fast as
-    ///   they should be, 50 and 30 arcseconds of backlash.
+    /// - Parameter change: Changes the usual setup: one star in the middle, in focus.
     /// - Throws: `CameraError`, which the simulation doesn't.
     init(_ change: (inout SimulatedTelescope.Setup) -> Void = { _ in }) async throws {
         var setup = SimulatedTelescope.Setup(
-            width: 480, height: 360, stars: [.init(position: Self.center, brightness: 300_000)],
-            response: Self.response, backlash: PerAxis(azimuth: 50, altitude: 30), noise: 30)
+            width: 480, height: 360, stars: [.init(position: Self.center, brightness: 300_000)], noise: 30)
         change(&setup)
         telescope = SimulatedTelescope(setup, clock: clock)
         control = HandControl(transport: telescope.transport)
-        mover = MountMover(handControl: control, clock: clock)
         watcher = StarWatcher(frames: DirectFrames(camera: telescope.camera), clock: clock)
         _ = try await telescope.camera.open()
     }
 
-    /// Calibrates the mount.
-    /// - Returns: The calibration.
-    /// - Throws: What the calibrator throws.
-    func calibrate() async throws -> MountCalibration {
-        try await Calibrator(mover: mover, watcher: watcher).run { _ in }
+    /// Has the watcher follow the brightest star.
+    /// - Throws: An error when there is no star or no camera.
+    func followStar() async throws {
+        let frame = try await telescope.camera.nextFrame()
+        await watcher.follow(try #require(StarDetector.stars(in: frame.image).first), exposure: frame.exposure)
     }
 
     /// The stars in the next picture.

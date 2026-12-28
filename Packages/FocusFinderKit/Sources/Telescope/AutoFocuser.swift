@@ -131,7 +131,7 @@ public struct AutoFocuser: Sendable {
         guard let best = curve.best else { throw TelescopeError.focusNotFound }
 
         try await approach(Int(best.position.rounded()), limits: limits)
-        return try await watcher.measure(frames: Self.frames).size
+        return try await watcher.size(frames: Self.frames)
     }
 
     /// Stops the focus motor.
@@ -154,13 +154,13 @@ public struct AutoFocuser: Sendable {
         let room = min(Self.probeRoom, (limits.upperBound - limits.lowerBound) / 2)
         let start = min(max(start, limits.lowerBound), limits.upperBound - room)
         try await approach(start, limits: limits)
-        var samples: [Sample] = [(start, try await watcher.measure(frames: Self.frames).size)]
+        var samples: [Sample] = [(start, try await watcher.size(frames: Self.frames))]
         var step = Self.firstStep
         var position = start
         while position < limits.upperBound, position - start < Self.longestProbe {
             position = min(position + step, limits.upperBound)
             try await move(to: position)
-            samples.append((position, try await watcher.measure(frames: Self.frames).size))
+            samples.append((position, try await watcher.size(frames: Self.frames)))
             let change = abs(samples[samples.count - 1].size - samples[0].size)
             if change > Self.clearChange * samples[0].size { return samples }
             step *= 2
@@ -178,7 +178,7 @@ public struct AutoFocuser: Sendable {
     private func sweep(from start: Int, step: Int, limits: ClosedRange<Int>) async throws -> [Sample] {
         let start = min(max(start, limits.lowerBound), limits.upperBound)
         try await approach(start, limits: limits)
-        let first = (start, try await watcher.measure(frames: Self.frames).size)
+        let first = (start, try await watcher.size(frames: Self.frames))
         return try await sweep(after: [first], step: step, limits: limits)
     }
 
@@ -198,7 +198,7 @@ public struct AutoFocuser: Sendable {
             if curve.hasPassedBest || last == limits.upperBound { return samples }
             let position = min(last + step, limits.upperBound)
             try await move(to: position)
-            let size = try await watcher.measure(frames: Self.frames).size
+            let size = try await watcher.size(frames: Self.frames)
             samples.append((position, size))
             curve.add(position: Double(position), size: size)
         }

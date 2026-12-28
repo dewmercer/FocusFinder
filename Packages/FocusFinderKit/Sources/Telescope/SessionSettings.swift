@@ -14,8 +14,6 @@ public struct SessionSettings: Codable, Sendable, Equatable {
     /// The key that the settings are saved under.
     private static let key = "session"
 
-    /// The direction of each axis's last move when centering; right and up unless the user changes it.
-    public var finish = PerAxis<Direction>(azimuth: .positive, altitude: .positive)
     /// Whether the reticle is shown.
     public var showsReticle = true
     /// Whether the picture is shown mirrored left to right.
@@ -30,8 +28,6 @@ public struct SessionSettings: Codable, Sendable, Equatable {
     public var gain = 200
     /// The serial port that the user chose, or nil to find the hand control automatically.
     public var portPath: String?
-    /// The latest calibration, or nil before the first.
-    public var calibration: MountCalibration?
     /// How much a star grows for each turn of the focus knob, in pixels; nil until it is learned.
     public var sizePerTurn: Double?
 
@@ -39,12 +35,11 @@ public struct SessionSettings: Codable, Sendable, Equatable {
     public init() {}
 
     /// Reads saved settings. Those that an older version of the app didn't know keep the value of a first start, so
-    /// that a new setting doesn't cost the user the calibration.
+    /// that a new setting doesn't cost the user the others.
     /// - Parameter decoder: What to read from.
     /// - Throws: `DecodingError` when a setting has a value that can't be read.
     public init(from decoder: any Decoder) throws {
         let saved = try decoder.container(keyedBy: CodingKeys.self)
-        finish = try saved.decodeIfPresent(PerAxis<Direction>.self, forKey: .finish) ?? finish
         showsReticle = try saved.decodeIfPresent(Bool.self, forKey: .showsReticle) ?? showsReticle
         flipsHorizontally = try saved.decodeIfPresent(Bool.self, forKey: .flipsHorizontally) ?? flipsHorizontally
         flipsVertically = try saved.decodeIfPresent(Bool.self, forKey: .flipsVertically) ?? flipsVertically
@@ -52,7 +47,6 @@ public struct SessionSettings: Codable, Sendable, Equatable {
         exposure = try saved.decodeIfPresent(Double.self, forKey: .exposure) ?? exposure
         gain = try saved.decodeIfPresent(Int.self, forKey: .gain) ?? gain
         portPath = try saved.decodeIfPresent(String.self, forKey: .portPath)
-        calibration = try saved.decodeIfPresent(MountCalibration.self, forKey: .calibration)
         sizePerTurn = try saved.decodeIfPresent(Double.self, forKey: .sizePerTurn)
     }
 

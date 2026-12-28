@@ -34,6 +34,7 @@ struct CameraView: View {
                         "No Picture", systemImage: "camera", description: Text("Connect a ZWO camera."))
                 }
                 if session.activity == .guiding { advice }
+                if image != nil, let width = session.starWidth { size(width) }
             }
         }
         .clipped()
@@ -72,7 +73,7 @@ struct CameraView: View {
         .onTapGesture(coordinateSpace: .local) { place in
             if let point = geometry.picturePoint(at: Vector2(x: place.x, y: place.y)) { session.click(at: point) }
         }
-        .accessibilityLabel("Camera picture. Click a star to center it.")
+        .accessibilityLabel("Camera picture. Click a star to focus on it.")
     }
 
     /// Draws the reticle: a cross through the picture's center with a circle around it.
@@ -108,6 +109,23 @@ struct CameraView: View {
     /// - Returns: Its path.
     private func ring(_ center: Vector2, radius: Double) -> Path {
         Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
+    }
+
+    /// The chosen star's size, large enough to read from the telescope.
+    /// - Parameter width: Its width in pixels. Valid range: 0 or more.
+    /// - Returns: The view, in the picture's lower left corner.
+    private func size(_ width: Double) -> some View {
+        Text(TelescopeSession.text(pixels: width))
+            .font(.system(size: 34, weight: .bold).monospacedDigit())
+            .foregroundStyle(.green)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 8)
+            .background(.black.opacity(0.6), in: .rect(cornerRadius: 10))
+            .padding()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            .allowsHitTesting(false)
+            .accessibilityLabel("Star size")
+            .accessibilityValue(TelescopeSession.text(pixels: width))
     }
 
     /// What to do with the focus knob, large enough to read from the telescope.

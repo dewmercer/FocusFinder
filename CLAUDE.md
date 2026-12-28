@@ -2,9 +2,11 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-FocusFinder is a macOS app that helps focus and align Celestron SCT telescopes, using a ZWO camera over USB and the mount through its NexStar+ hand controller, also over USB. README.md lists the intended functionality.
+FocusFinder is a macOS app that helps to focus Celestron SCT telescopes, using a ZWO camera over USB and the focus motor through the NexStar+ hand control, also over USB. The user clicks a star, sees its width in pixels, and focuses on it. README.md lists the functionality.
 
-The app was built against a simulated telescope and has not been tried on real hardware. `docs/HARDWARE-CHECKS.md` lists the open questions; the design is in `docs/superpowers/specs/`.
+By the owner's decision of 2026-12-28 it is only a focusing aid: **it never moves the mount.** Earlier versions centered stars and calibrated the mount; that code is in the git history up to `7ea650d`.
+
+`docs/HARDWARE-CHECKS.md` lists what is still to be tried on a real telescope; the design is in `docs/superpowers/specs/`.
 
 ## Commands
 
@@ -12,7 +14,7 @@ The app was built against a simulated telescope and has not been tried on real h
 - One package: `swift test --package-path <package>`; a single test: add `--filter <TestName>`
 - Regenerate the Xcode project after adding a file to `FocusFinder/` or changing `project.yml`: `xcodegen generate`
 - Run without hardware: start the app with `-simulated YES`; add `-simulatedFocusMotor NO` to try focusing by hand
-- Check a real hand control: `swift run --package-path Packages/FocusFinderKit hand-control-check` (`--move` turns the telescope: only when the user asks for it)
+- Check a real hand control: `swift run --package-path Packages/FocusFinderKit hand-control-check` (moves nothing)
 - Lint Swift: `swiftlint lint`
 - Format Swift: `xcrun swift-format format -i <file>`
 - Lint scripts and workflows: `shellcheck --severity=warning .githooks/* .github/scripts/*.sh .claude/hooks/*.sh` and `actionlint`
@@ -23,22 +25,22 @@ The app was built against a simulated telescope and has not been tried on real h
 
 All logic is in `Packages/FocusFinderKit`; the app (`FocusFinder/`) holds only the views, ZWO's driver and sleep/quit handling. The package's targets, each using those before it:
 
-- **FocusCore**: calculations without devices. `StarDetector` measures stars, `CenteringPlanner` plans moves, `FocusCurve` and `KnobGuide` judge focus.
+- **FocusCore**: calculations without devices. `StarDetector` measures stars, `FocusCurve` and `KnobGuide` judge focus.
 - **HandControl**: the serial port and the NexStar+ commands.
 - **Simulation**: a telescope that answers the hand control's real bytes and draws the camera's picture, so the same code runs against it and real devices.
-- **Telescope**: `Calibrator`, `Centerer` and `AutoFocuser` do the work, `MountMover` makes every mount move, and `TelescopeSession` ties them to the window.
+- **Telescope**: `StarWatcher` follows the chosen star, `AutoFocuser` focuses with the motor, and `TelescopeSession` ties them to the window.
 
 Things that are easy to get wrong:
 
-- **Every move ends with a confirmed stop**, also on errors and cancellation. Move the mount only through `MountMover.perform`, and the focuser only through `AutoFocuser`.
-- **Never faster than rate 2** (`MoveRate.allowed`), by the owner's decision. `HandControl.move` enforces it; `AxisMove.moves` splits long ways into moves of at most 4 seconds.
-- **How fast a rate really is differs between mounts**: the manuals give 2× and 4× sidereal for rates 1 and 2, or 0.5× and 1×. Don't conclude from a slow move how far a fast one goes (`Setup.rates` simulates it).
-- **Moves are judged by pictures that began after them.** `Frame.startTime` and all waiting use one `TelescopeClock`, which camera and session must share. `VideoCamera` reads all the time so that no old picture looks new.
+- **Every move ends with a confirmed stop**, also on errors and cancellation. Move the focus motor only through `AutoFocuser`.
+- **The motor may not be calibrated.** Then it has no limits, and `AutoFocuser` keeps it within 6000 steps of where it was.
+- **Positions of the motor are judged by pictures that began after it got there.** `Frame.startTime` and all waiting use one `TelescopeClock`, which camera and session must share. `VideoCamera` reads all the time so that no old picture looks new.
 - **The exposure changes by itself**, also while focusing. Compare a star's light between pictures only relative to `Frame.exposure`. `VideoCamera` leaves out the pictures that may still have the old exposure.
-- **The mount may not be tracking**, so stars drift by up to 15″ a second. Measurements subtract the drift; anything slow loses the star.
+- **The mount may not be tracking**, so stars drift by up to 15″ a second: `StarWatcher` has to look often enough to keep the star.
+- **The width shown is the half-flux diameter** (`Star.width`), not the visible edge. Code measures with the half-flux radius.
 - **Scales differ a lot between telescopes.** On a C8 a step of the focus motor changes a star's radius by about 0.24 pixels. Derive step sizes from what the star does.
-- Positions are always unflipped picture pixels; `PictureGeometry` converts clicks. Positive azimuth is right, positive altitude is up.
-- Tests of moves use `VirtualClock`, which suits one task at a time. `SessionTests` need real time, sped up.
+- Positions are always unflipped picture pixels; `PictureGeometry` converts clicks.
+- Tests of the motor use `VirtualClock`, which suits one task at a time. `SessionTests` need real time, sped up.
 - An unoptimized build takes over a second per picture of a real camera, so the scheme runs Release.
 
 ## Layout the tooling expects

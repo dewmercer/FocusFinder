@@ -1,7 +1,7 @@
 // FocusFinder/ControlPanel.swift
 //
 // Purpose:
-//   The controls beside the picture: connections, exposure, focus, calibration, finish directions and Stop.
+//   The controls beside the picture: connections, exposure, focus and Stop.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
@@ -13,7 +13,7 @@ import Telescope
 /// The controls.
 struct ControlPanel: View {
     /// The exposure times that the slider offers, in seconds; the camera's limits apply too. Longer ones would make
-    /// centering slow.
+    /// focusing slow.
     private static let exposures = AutoExposure.range.lowerBound...4.0
 
     /// The turns that the buttons for the simulated focus knob make.
@@ -34,7 +34,6 @@ struct ControlPanel: View {
                 connections
                 if session.cameraInfo != nil { exposure }
                 focus
-                centering
                 if let simulation = model.simulation, !session.hasFocusMotor {
                     Section("Simulated knob") {
                         ForEach(Self.knobTurns, id: \.name) { turn in
@@ -47,29 +46,23 @@ struct ControlPanel: View {
                 }
             }
             .formStyle(.grouped)
-            stopOrStart
+            stop
         }
     }
 
-    /// Stop, or Start after centering was stopped. Esc stops in both cases.
-    private var stopOrStart: some View {
-        let canResume = session.canResumeCentering
-        return Button {
-            if canResume { session.resumeCentering() } else { session.stop() }
+    /// Stop. Esc does the same.
+    private var stop: some View {
+        Button {
+            session.stop()
         } label: {
-            Text(canResume ? "START" : "STOP").font(.title2.bold()).frame(maxWidth: .infinity)
+            Text("STOP").font(.title2.bold()).frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
-        .tint(canResume ? .green : .red)
+        .tint(.red)
         .controlSize(.large)
-        .help(canResume ? "Goes on centering the star" : "Stops all motors (Esc)")
+        .keyboardShortcut(.cancelAction)
+        .help("Stops the focus motor (Esc)")
         .padding()
-        .background {
-            Button("Stop all motors") { session.stop() }
-                .keyboardShortcut(.cancelAction)
-                .opacity(0)
-                .accessibilityHidden(true)
-        }
     }
 
     /// The camera and the hand control.
@@ -77,16 +70,16 @@ struct ControlPanel: View {
         @Bindable var session = session
         Section("Connections") {
             LabeledContent("Camera") { state(session.camera) }
-            LabeledContent("Hand control") { state(session.mount) }
+            LabeledContent("Hand control") { state(session.hand) }
             if model.simulation == nil, model.ports.contains(where: { !$0.isLikelyHandControl }) {
                 Picker("Port", selection: $session.settings.portPath) {
                     Text("Automatic").tag(String?.none)
                     ForEach(model.ports, id: \.path) { Text($0.name).tag(String?.some($0.path)) }
                 }
             }
-            if !session.camera.isConnected || !session.mount.isConnected {
+            if !session.camera.isConnected || !session.hand.isConnected {
                 Button("Connect") { Task { await model.connect() } }
-                    .disabled(session.camera == .connecting || session.mount == .connecting || model.isSwitching)
+                    .disabled(session.camera == .connecting || session.hand == .connecting || model.isSwitching)
             }
         }
     }
@@ -98,7 +91,7 @@ struct ControlPanel: View {
             let times = info.exposureRange.clamped(to: Self.exposures)
             Section("Picture") {
                 Toggle("Auto exposure", isOn: $session.settings.setsExposure)
-                    .help("Keeps the star bright but not overexposed. Holds still while the mount moves.")
+                    .help("Keeps the star bright but not overexposed.")
                 LabeledContent("Exposure") { Text(Self.text(seconds: session.settings.exposure)).monospacedDigit() }
                 // Each step of the slider multiplies the time, because it covers a wide range.
                 Slider(
@@ -133,14 +126,19 @@ struct ControlPanel: View {
     /// Focusing, with the motor or by hand.
     private var focus: some View {
         Section("Focus") {
+            LabeledContent("Star size") {
+                Text(session.starWidth.map { TelescopeSession.text(pixels: $0) } ?? "Click a star").monospacedDigit()
+            }
+            .help("How many pixels wide the circle with half of the star's light is. The smaller, the sharper.")
             if session.activity == .guiding {
                 Button("Done") { session.trialDone() }
                     .disabled(!isTrial)
                     .help("Press this after the turn that the app asked for")
                 Button("Finish") { session.stop() }
             } else {
-                Button(session.hasFocusMotor ? "Focus with Motor" : "Focus by Hand") { session.focus() }
-                    .disabled(!isIdle || !session.camera.isConnected)
+                Button(session.usesMotor ? "Focus with Motor" : "Focus by Hand") { session.focus() }
+                    .disabled(!isIdle || !session.camera.isConnected || session.chosenStar == nil)
+                    .help("Click a star first")
             }
         }
     }
@@ -151,35 +149,6 @@ struct ControlPanel: View {
         case .trialTurn, .trialTooSmall: true
         default: false
         }
-    }
-
-    /// Calibrating, and the directions that centering ends in.
-    @ViewBuilder private var centering: some View {
-        @Bindable var session = session
-        Section("Centering") {
-            Button("Calibrate") { session.calibrate() }
-                .disabled(!isIdle || !session.camera.isConnected || !session.mount.isConnected)
-                .help("Learns how the mount moves the stars and how much backlash it has")
-            if let calibration = session.calibration {
-                LabeledContent("Backlash ↔ ↕") {
-                    Text(
-                        "\(Int(calibration.backlash.azimuth.rounded()))″, \(Int(calibration.backlash.altitude.rounded()))″"
-                    )
-                }
-                LabeledContent("Calibrated") { Text(calibration.date, format: .dateTime.day().month().hour().minute()) }
-            }
-            Picker("Finish ↔", selection: $session.settings.finish.azimuth) {
-                Text("Right").tag(Direction.positive)
-                Text("Left").tag(Direction.negative)
-            }
-            .disabled(!isIdle)
-            Picker("Finish ↕", selection: $session.settings.finish.altitude) {
-                Text("Up").tag(Direction.positive)
-                Text("Down").tag(Direction.negative)
-            }
-            .disabled(!isIdle)
-        }
-        .help("The last move goes in these directions of the hand control's arrow keys")
     }
 
     /// A connection's state in words.

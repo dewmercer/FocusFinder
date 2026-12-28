@@ -64,17 +64,8 @@ struct SimulatedCamera: Camera {
         guard telescope.cameraIsOn else { throw CameraError.disconnected }
         let light = exposure.seconds / Self.usualExposure * pow(10, Double(exposure.gain - Self.usualGain) / 200)
         return Frame(
-            image: draw(shift: view.shift + unrest(), defocus: view.defocus, light: light), startTime: start,
+            image: draw(shift: view.shift, defocus: view.defocus, light: light), startTime: start,
             exposure: Exposure(seconds: exposure.seconds, gain: exposure.gain))
-    }
-
-    /// How far the air throws the stars in one picture.
-    /// - Returns: The shift in pixels.
-    private func unrest() -> Vector2 {
-        /// The shift along one side.
-        /// - Returns: The shift in pixels.
-        func part() -> Double { Double(Self.noise.randomElement() ?? 0) * telescope.setup.unrest }
-        return Vector2(x: part(), y: part())
     }
 
     /// Turns the camera off.

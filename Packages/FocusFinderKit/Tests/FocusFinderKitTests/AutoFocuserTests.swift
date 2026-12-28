@@ -32,7 +32,7 @@ import Testing
     /// - Returns: The star's size at the end.
     /// - Throws: What the focuser throws.
     private func focus(_ test: TestTelescope, clock: (any TelescopeClock)? = nil) async throws -> Double {
-        try await test.watcher.followStarNearestCenter()
+        try await test.followStar()
         return try await AutoFocuser(handControl: test.control, watcher: test.watcher, clock: clock ?? test.clock)
             .run { _ in }
     }
@@ -52,7 +52,7 @@ import Testing
         #expect(size < 4 && !test.telescope.isMoving)
     }
 
-    /// Alignment stars are so bright that they overexpose the camera; their light seems to change a lot with focus.
+    /// Very bright stars overexpose the camera; their light seems to change a lot with focus.
     @Test(arguments: [1e7, 1e8], [-200.0, 200])
     func focusesOnOverexposedStar(brightness: Double, offset: Double) async throws {
         let test = try await TestTelescope { setup in
@@ -84,7 +84,7 @@ import Testing
     /// Cancelling stops the motor on its way.
     @Test func stopsWhenCancelled() async throws {
         let test = try await telescope(.init(position: 19800, best: 20000, limits: 2000...40000))
-        try await test.watcher.followStarNearestCenter()
+        try await test.followStar()
         let focuser = AutoFocuser(
             handControl: test.control, watcher: test.watcher, clock: CancellingClock(clock: test.clock))
         let task = Task { try await focuser.run { _ in } }

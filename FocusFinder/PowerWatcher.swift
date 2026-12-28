@@ -1,7 +1,7 @@
 // FocusFinder/PowerWatcher.swift
 //
 // Purpose:
-//   Holds up the Mac's sleep until the telescope has been stopped.
+//   Holds up the Mac's sleep until the focus motor has been stopped.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT

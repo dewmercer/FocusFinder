@@ -1,5 +1,7 @@
 # FocusFinder: design of the first version
 
+> **Superseded** on 2026-12-28 by the [focusing aid](2026-12-28-focus-only-design.md). The app no longer moves the mount.
+
 Approved in conversation on 2026-12-27. "My call" marks choices made by Claude that nobody has confirmed.
 
 ## Intent

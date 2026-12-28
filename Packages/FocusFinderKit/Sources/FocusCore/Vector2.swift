@@ -28,11 +28,6 @@ public struct Vector2: Hashable, Codable, Sendable {
     /// The distance from zero.
     public var length: Double { (x * x + y * y).squareRoot() }
 
-    /// How far another vector is from being parallel to this one.
-    /// - Parameter other: The other vector.
-    /// - Returns: The product of both lengths and the sine of the angle between them.
-    public func cross(_ other: Vector2) -> Double { x * other.y - y * other.x }
-
     /// Adds two vectors.
     /// - Parameters:
     ///   - a: The first.

@@ -6,7 +6,6 @@
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
 
-import FocusCore
 import HandControl
 
 /// Takes the bytes that the app sends and answers as a hand control would.
@@ -14,7 +13,7 @@ struct SimulatedTransport: SerialTransport {
     /// How long the hand control takes to answer, in seconds.
     private static let delay = 0.02
 
-    /// The telescope that the hand control moves.
+    /// The telescope that the hand control belongs to.
     let telescope: SimulatedTelescope
 
     /// Carries out a command.
@@ -33,8 +32,8 @@ struct SimulatedTransport: SerialTransport {
         switch command.first {
         case 0x4B where command.count == 2: reply = [command[1]]
         case 0x56: reply = [5, 31]
-        case 0x4A: reply = [0]
-        case 0x50 where command.count == 8: reply = passThrough(command)
+        case 0x50 where command.count == 8 && command[2] == 0x12 && telescope.setup.focus.hasMotor:
+            reply = focuser(command)
         default: reply = nil
         }
         guard let reply else {
@@ -47,35 +46,6 @@ struct SimulatedTransport: SerialTransport {
 
     /// Does nothing; a simulated cable can be used again.
     func close() async {}
-
-    /// Carries out a command for a motor.
-    /// - Parameter command: The 8 bytes of a pass-through command.
-    /// - Returns: The reply, or nil when the device isn't there or doesn't know the command.
-    private func passThrough(_ command: [UInt8]) -> [UInt8]? {
-        switch command[2] {
-        case 0x10: axis(.azimuth, command)
-        case 0x11: axis(.altitude, command)
-        case 0x12 where telescope.setup.focus.hasMotor: focuser(command)
-        default: nil
-        }
-    }
-
-    /// Carries out a command for a motor of the mount.
-    /// - Parameters:
-    ///   - axis: The motor's axis.
-    ///   - command: The 8 bytes of a pass-through command.
-    /// - Returns: The reply, or nil when the motor doesn't know the command.
-    private func axis(_ axis: Axis, _ command: [UInt8]) -> [UInt8]? {
-        switch command[3] {
-        case 0xFE: return [7, 11]
-        case 0x24, 0x25:
-            let rate = Int(command[4])
-            let speed = MoveRate.arcsecondsPerSecond(rate) * telescope.setup.rates[rate]
-            telescope.setSpeed(axis, command[3] == 0x24 ? speed : -speed)
-            return []
-        default: return nil
-        }
-    }
 
     /// Carries out a command for the focus motor.
     /// - Parameter command: The 8 bytes of a pass-through command.

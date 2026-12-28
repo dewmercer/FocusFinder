@@ -59,8 +59,8 @@ public protocol CameraDriver: AnyObject, Sendable {
 
 /// A camera whose driver runs on its own thread.
 ///
-/// The thread reads all the time, so that no old picture waits in the driver and looks newer than it is: moves of
-/// the mount are judged by pictures that began after them.
+/// The thread reads all the time, so that no old picture waits in the driver and looks newer than it is: a
+/// position of the focus motor is judged by pictures that began after it was reached.
 public final class VideoCamera: Camera {
     /// How many pixels of the sensor are averaged into one, along each side. Even, so that color cameras give gray.
     private static let binning = 2

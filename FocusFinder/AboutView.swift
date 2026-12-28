@@ -41,7 +41,7 @@ struct AboutView: View {
         Credit(
             name: "INDI",
             text:
-                "The hand control's commands for the motors were learned from its Celestron driver. No code was taken.",
+                "The hand control's commands for the focus motor were learned from its Celestron driver. No code was taken.",
             website: "https://github.com/indilib/indi"),
     ]
 
@@ -64,7 +64,7 @@ struct AboutView: View {
                     Text("Copyright © 2026 David Mercer. MIT License.").foregroundStyle(.secondary)
                 }
             }
-            Text("Helps to focus and align Celestron SCTs. Not affiliated with Celestron or ZWO.")
+            Text("Helps to focus Celestron SCTs. Not affiliated with Celestron or ZWO.")
                 .fixedSize(horizontal: false, vertical: true)
             Divider()
             ForEach(Self.credits) { credit in

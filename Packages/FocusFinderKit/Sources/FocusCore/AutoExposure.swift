@@ -19,7 +19,7 @@ public struct AutoExposure: Sendable {
     }
 
     /// The exposure times to choose from, in seconds; the camera's limits apply too. Longer ones would make
-    /// centering slow.
+    /// focusing slow.
     public static let range = 0.0001...1.0
 
     /// How bright a star's brightest pixel is made, as a fraction of the brightest possible.

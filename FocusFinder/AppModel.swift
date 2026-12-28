@@ -74,7 +74,7 @@ import Telescope
         return (TelescopeSession(equipment: .simulated(telescope), settings: settings, clock: clock), telescope)
     }
 
-    /// The simulated telescope: a few stars, slightly turned and mirrored, a little out of focus.
+    /// The simulated telescope: a few stars, a little out of focus.
     private static var simulatedSetup: SimulatedTelescope.Setup {
         SimulatedTelescope.Setup(
             width: 960, height: 540,
@@ -85,8 +85,6 @@ import Telescope
                 .init(position: Vector2(x: 790, y: 430), brightness: 350_000),
                 .init(position: Vector2(x: 1200, y: 200), brightness: 900_000),
             ],
-            response: PerAxis(azimuth: Vector2(x: -0.6, y: 0.1), altitude: Vector2(x: 0.1, y: 0.6)),
-            backlash: PerAxis(azimuth: 70, altitude: 40),
             focus: .init(
                 position: 20150, best: 20000, limits: 2000...40000,
                 hasMotor: UserDefaults.standard.bool(forKey: focusMotorKey), backlash: 80),

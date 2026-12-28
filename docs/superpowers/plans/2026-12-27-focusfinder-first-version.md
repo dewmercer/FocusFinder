@@ -1,5 +1,7 @@
 # FocusFinder First Version Implementation Plan
 
+> **Superseded** on 2026-12-28 by the [focusing aid](../specs/2026-12-28-focus-only-design.md). The app no longer moves the mount.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** A Mac app that shows a ZWO camera's picture, centers a clicked star through the NexStar+ hand control's USB port, measures backlash and helps to focus.

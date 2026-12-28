@@ -22,7 +22,7 @@ let package = Package(
     ],
     targets: [
         .target(name: "FocusCore"),
-        .target(name: "HandControl", dependencies: ["FocusCore"]),
+        .target(name: "HandControl"),
         .target(name: "Simulation", dependencies: ["FocusCore", "HandControl"]),
         .target(name: "Telescope", dependencies: ["FocusCore", "HandControl", "Simulation"]),
         .executableTarget(name: "HandControlCheck", dependencies: ["HandControl"]),

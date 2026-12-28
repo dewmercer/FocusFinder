@@ -13,6 +13,9 @@ public struct Star: Sendable, Equatable {
     /// The radius of the circle around `position` that holds half its light, in pixels. It is smallest when the
     /// star is in focus.
     public var halfFluxRadius: Double
+    /// How many pixels wide the star is: the diameter of the circle that holds half of its light. Unlike the edge that
+    /// the eye sees, it doesn't depend on the exposure. The smaller, the better the focus.
+    public var width: Double { 2 * halfFluxRadius }
     /// All its light: the sum of its pixels above the background.
     public var flux: Double
     /// Its brightest pixel, as a fraction of the brightest that a picture can show. Valid range: 0 to 1.

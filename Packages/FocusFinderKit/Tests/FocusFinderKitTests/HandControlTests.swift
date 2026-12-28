@@ -7,7 +7,6 @@
 // SPDX-License-Identifier: MIT
 
 import Darwin
-import FocusCore
 import Foundation
 import HandControl
 import Synchronization
@@ -45,24 +44,14 @@ private final class ScriptedTransport: SerialTransport {
     func close() async {}
 }
 
-/// The version request to a motor or the focuser.
-/// - Parameters:
-///   - device: The device's address.
-///   - length: The length of the reply.
-/// - Returns: The command.
-private func version(_ device: UInt8, _ length: UInt8) -> [UInt8] { [0x50, 1, device, 0xFE, 0, 0, 0, length] }
-
-/// Answers of a hand control with working motors.
-private let mountAnswers: [[UInt8]: [UInt8]] = [
-    [0x4B, 0x2A]: [0x2A], [0x56]: [5, 31], [0x4A]: [0],
-    version(0x10, 2): [7, 11], version(0x11, 2): [7, 11],
-    [0x50, 2, 0x10, 0x24, 1, 0, 0, 0]: [], [0x50, 2, 0x11, 0x25, 2, 0, 0, 0]: [],
-    [0x50, 2, 0x10, 0x24, 0, 0, 0, 0]: [],
+/// Answers of a hand control without a focus motor.
+private let handAnswers: [[UInt8]: [UInt8]] = [
+    [0x4B, 0x2A]: [0x2A], [0x56]: [5, 31],
 ]
 
 /// Answers of a focuser at position 20000 with limits from 2000 to 40000.
 private let focuserAnswers: [[UInt8]: [UInt8]] = [
-    version(0x12, 4): [7, 15, 0, 1],
+    [0x50, 1, 0x12, 0xFE, 0, 0, 0, 4]: [7, 15, 0, 1],
     [0x50, 1, 0x12, 0x01, 0, 0, 0, 3]: [0x00, 0x4E, 0x20],
     [0x50, 1, 0x12, 0x2C, 0, 0, 0, 8]: [0, 0, 0x07, 0xD0, 0, 0, 0x9C, 0x40],
     [0x50, 1, 0x12, 0x13, 0, 0, 0, 1]: [0],
@@ -73,32 +62,15 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
 
 /// The hand control's commands.
 @Suite struct HandControlTests {
-    /// Connecting reports versions and whether the mount is aligned.
+    /// Connecting reports the hand control's version.
     @Test func connects() async throws {
-        let info = try await HandControl(transport: ScriptedTransport(mountAnswers)).connect()
-        let expected = HandControlInfo(
-            version: "5.31", azimuthMotor: "7.11", altitudeMotor: "7.11", isAligned: false)
-        #expect(info == expected)
+        #expect(try await HandControl(transport: ScriptedTransport(handAnswers)).connect() == "5.31")
     }
 
     /// Something else on the port is not taken for a hand control.
     @Test func rejectsWrongEcho() async {
         let control = HandControl(transport: ScriptedTransport([[0x4B, 0x2A]: [0x00]]))
         await #expect(throws: HandControlError.badReply) { try await control.connect() }
-    }
-
-    /// Moves and stops are sent as the protocol wants them, and nothing faster than rate 2.
-    @Test func movesAndStops() async throws {
-        let transport = ScriptedTransport(mountAnswers)
-        let control = HandControl(transport: transport)
-        try await control.move(.azimuth, .positive, rate: 1)
-        try await control.move(.altitude, .negative, rate: 5)
-        try await control.stop(.azimuth)
-        #expect(
-            transport.commands == [
-                [0x50, 2, 0x10, 0x24, 1, 0, 0, 0], [0x50, 2, 0x11, 0x25, 2, 0, 0, 0],
-                [0x50, 2, 0x10, 0x24, 0, 0, 0, 0],
-            ])
     }
 
     /// The focuser's position and limits are read, and moves are sent.
@@ -131,9 +103,9 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
         #expect(transport.commands.last == [0x50, 4, 0x12, 0x02, 0, 0x23, 0x45, 0])
     }
 
-    /// A mount without a focuser has none, and that isn't an error.
+    /// A telescope without a focuser has none, and that isn't an error.
     @Test func worksWithoutFocuser() async throws {
-        #expect(try await HandControl(transport: ScriptedTransport(mountAnswers)).focuser() == nil)
+        #expect(try await HandControl(transport: ScriptedTransport(handAnswers)).focuser() == nil)
     }
 }
 

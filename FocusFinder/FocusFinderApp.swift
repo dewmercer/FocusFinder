@@ -1,7 +1,7 @@
 // FocusFinder/FocusFinderApp.swift
 //
 // Purpose:
-//   The app: its windows and menus, and stopping the telescope before quitting or sleeping.
+//   The app: its windows and menus, and stopping the focus motor before quitting or sleeping.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
@@ -49,11 +49,11 @@ import Telescope
     }
 }
 
-/// Stops the telescope before the app quits or the Mac sleeps.
+/// Stops the focus motor before the app quits or the Mac sleeps.
 @MainActor final class AppDelegate: NSObject, NSApplicationDelegate {
     /// What the windows show.
     let model = AppModel()
-    /// Holds up sleep until the telescope stands still.
+    /// Holds up sleep until the motor stands still.
     private var powerWatcher: PowerWatcher?
 
     /// Starts watching for sleep.
@@ -62,12 +62,12 @@ import Telescope
         powerWatcher = PowerWatcher { [model] in _ = await model.session.shutDown() }
     }
 
-    /// Quits when the window is closed, because without it the user couldn't stop the telescope.
+    /// Quits when the window is closed, because without it the user couldn't stop the motor.
     /// - Parameter sender: Not used.
     /// - Returns: True.
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
-    /// Stops the telescope and then quits.
+    /// Stops the focus motor and then quits.
     /// - Parameter sender: The application.
     /// - Returns: That the answer comes later.
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
@@ -75,7 +75,7 @@ import Telescope
             if await !model.session.shutDown() {
                 let alert = NSAlert()
                 alert.alertStyle = .critical
-                alert.messageText = "The telescope may still be moving"
+                alert.messageText = "The focus motor may still be moving"
                 alert.informativeText =
                     "It didn't confirm the stop. Stop it with the hand control, or switch off its power."
                 alert.runModal()
