@@ -60,8 +60,8 @@ extension PerAxis: Decodable where Value: Decodable {}
 public enum MoveRate {
     /// The approximate speed of each rate in arcseconds per second; the first entry is a standstill.
     private static let speeds: [Double] = [0, 30, 60, 120, 240, 480, 1080, 1800, 7200, 14400]
-    /// The rates that the app uses by itself.
-    public static let automatic = 1...5
+    /// The rates that the app uses. Never faster: at more than rate 2 a star is soon out of the picture.
+    public static let allowed = 1...2
 
     /// The speed of a rate.
     /// - Parameter rate: The rate. Valid range: 0 to 9.
@@ -71,8 +71,10 @@ public enum MoveRate {
 
 /// A timed move of one axis.
 public struct AxisMove: Sendable, Equatable {
-    /// The longest move that the app makes by itself, in seconds.
+    /// The longest that a motor runs without a stop, in seconds.
     public static let longest = 4.0
+    /// The farthest that an axis turns before the app looks at the star again, in arcseconds.
+    public static let farthest = 1920.0
     /// The shortest move that is still timed well, in seconds. A smaller distance gets a slower rate.
     private static let shortest = 0.5
 
@@ -80,7 +82,7 @@ public struct AxisMove: Sendable, Equatable {
     public var axis: Axis
     /// Which way it turns.
     public var direction: Direction
-    /// How fast. Valid range: 1 to 9.
+    /// How fast. Valid range: `MoveRate.allowed`.
     public var rate: Int
     /// How long, in seconds. Valid range: above 0.
     public var seconds: Double
@@ -89,7 +91,7 @@ public struct AxisMove: Sendable, Equatable {
     /// - Parameters:
     ///   - axis: The axis that moves.
     ///   - direction: Which way it turns.
-    ///   - rate: How fast. Valid range: 1 to 9.
+    ///   - rate: How fast. Valid range: `MoveRate.allowed`.
     ///   - seconds: How long. Valid range: above 0.
     public init(axis: Axis, direction: Direction, rate: Int, seconds: Double) {
         self.axis = axis
@@ -98,17 +100,31 @@ public struct AxisMove: Sendable, Equatable {
         self.seconds = seconds
     }
 
-    /// A move over a distance, at the fastest automatic rate that doesn't make it too short to time well.
+    /// A move over a distance, at the fastest allowed rate that doesn't make it too short to time well.
     /// - Parameters:
     ///   - axis: The axis that moves.
     ///   - direction: Which way it turns.
     ///   - arcseconds: How far. Valid range: above 0. A distance that takes too long is cut short.
     public init(axis: Axis, direction: Direction, arcseconds: Double) {
         let rate =
-            MoveRate.automatic.last { arcseconds / MoveRate.arcsecondsPerSecond($0) >= Self.shortest }
-            ?? MoveRate.automatic.lowerBound
+            MoveRate.allowed.last { arcseconds / MoveRate.arcsecondsPerSecond($0) >= Self.shortest }
+            ?? MoveRate.allowed.lowerBound
         let seconds = min(arcseconds / MoveRate.arcsecondsPerSecond(rate), Self.longest)
         self.init(axis: axis, direction: direction, rate: rate, seconds: seconds)
+    }
+
+    /// The moves over a distance that may be too long for a single one.
+    /// - Parameters:
+    ///   - axis: The axis that moves.
+    ///   - direction: Which way it turns.
+    ///   - arcseconds: How far. Valid range: above 0. Not more than `farthest` is covered.
+    /// - Returns: Equal moves in the same direction, one or more.
+    public static func moves(axis: Axis, direction: Direction, arcseconds: Double) -> [AxisMove] {
+        let distance = min(arcseconds, farthest)
+        let longestMove = MoveRate.arcsecondsPerSecond(MoveRate.allowed.upperBound) * longest
+        let count = max((distance / longestMove).rounded(.up), 1)
+        let part = AxisMove(axis: axis, direction: direction, arcseconds: distance / count)
+        return Array(repeating: part, count: Int(count))
     }
 
     /// How far the motor turns the axis.

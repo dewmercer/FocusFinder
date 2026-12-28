@@ -102,9 +102,17 @@ private func total(_ moves: [AxisMove], _ axis: Axis) -> Double {
     @Test(arguments: [1.0, 5, 50, 500, 5000, 50000]) func limitsMoves(distance: Double) {
         for offset in [Vector2(x: distance, y: 0), Vector2(x: -distance, y: distance)] {
             for move in plan(offset, last: PerAxis(azimuth: nil, altitude: nil)) {
-                #expect((1...5).contains(move.rate) && move.seconds > 0 && move.seconds <= 4)
+                #expect((1...2).contains(move.rate) && move.seconds > 0 && move.seconds <= 4)
             }
         }
+    }
+
+    /// A long way is split into several moves, because the motors are never run fast, and is still covered in full.
+    @Test(arguments: [-1500.0, -300, 300, 1500]) func splitsLongMoves(distance: Double) {
+        let moves = plan(turned.response.azimuth * -distance)
+        #expect(moves.count > 1 && abs(total(moves, .azimuth) - distance) < 60.01)
+        #expect(moves.last?.direction == .positive)
+        #expect(moves.allSatisfy { $0.rate <= 2 && $0.seconds <= 4 })
     }
 
     /// The calibration can be saved and read back.

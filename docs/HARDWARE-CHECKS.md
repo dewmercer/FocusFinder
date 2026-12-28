@@ -29,11 +29,15 @@ Then the same with `--move`, which asks before it turns the telescope right by a
 - [ ] Camera and hand control connect, and the names are right.
 - [ ] Unplug the camera, then plug it in and press Connect. The same with the hand control.
 - [ ] Calibrate. Is the backlash plausible, and nearly the same when repeated?
+- [ ] When a move takes the star out of the picture while calibrating, the app says "The star left the picture. Turning back…", the star comes back and calibrating goes on.
+- [ ] Does the mount go on tracking after a move? Watch a star after calibrating: if it stands still before and drifts afterwards, the stop also ended the tracking, and the app has to turn it on again.
 - [ ] Press Stop during a move: the motor stops within a second.
 - [ ] Quit during a move, and close the lid during a move: the motor stops.
 
 ## 4. Under the stars
 
+- [ ] Auto exposure settles within a few seconds on a bright and on a dim star, and doesn't swing back and forth. If it does, more than two pictures still have the old exposure after a change (`outdatedPictures` in `VideoCamera.swift`).
+- [ ] Press STOP while a star is being centered, then START: the same star ends in the center.
 - [ ] Click a star. It ends in the center, and the last moves were right and up: afterwards pressing right or up on the hand control moves the star at once, without a delay.
 - [ ] The same with the finish directions left and down. If the directions are swapped, note which axis.
 - [ ] Click stars with the picture flipped each way.

@@ -20,8 +20,13 @@ public actor MountMover {
     private let clock: any TelescopeClock
     /// The axes that were told to move and haven't confirmed a stop since.
     public private(set) var mayBeMoving: Set<Axis> = []
-    /// Which way each axis moved last, or nil when it hasn't moved yet.
+    /// Which way each axis moved last, or nil when it isn't known which side of the gears engages.
     public private(set) var lastDirection = PerAxis<Direction?>(azimuth: nil, altitude: nil)
+
+    /// The latest move, also when it was cut short; nil before the first.
+    public private(set) var lastMove: AxisMove?
+    /// How many moves there were.
+    public private(set) var moveCount = 0
 
     /// A mover.
     /// - Parameters:
@@ -39,7 +44,10 @@ public actor MountMover {
     public func perform(_ move: AxisMove) async throws {
         precondition(move.seconds <= AxisMove.longest)
         try Task.checkCancellation()
+        let before = lastDirection[move.axis]
         lastDirection[move.axis] = move.direction
+        lastMove = move
+        moveCount += 1
         mayBeMoving.insert(move.axis)
         let result: Result<Void, any Error>
         do {
@@ -50,6 +58,8 @@ public actor MountMover {
             result = .success(())
         } catch {
             result = .failure(error)
+            // Cut short, the move may have ended before the gears engaged.
+            if before != move.direction { lastDirection[move.axis] = nil }
         }
         // An actor's call goes through even in a cancelled task, so the stop is always sent.
         guard await stop(move.axis) else { throw TelescopeError.stopNotConfirmed }

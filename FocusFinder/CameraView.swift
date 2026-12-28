@@ -12,8 +12,8 @@ import Telescope
 
 /// The camera's picture.
 struct CameraView: View {
-    /// The radii of the reticle's circles, as fractions of the picture's shorter side.
-    private static let circles = [0.04, 0.12, 0.3]
+    /// The radius of the reticle's circle, as a fraction of the picture's shorter side.
+    private static let circle = 0.04
 
     /// The session that the picture comes from.
     let session: TelescopeSession
@@ -73,23 +73,18 @@ struct CameraView: View {
         .accessibilityLabel("Camera picture. Click a star to center it.")
     }
 
-    /// Draws the reticle around the picture's center.
+    /// Draws the reticle: a cross through the picture's center with a circle around it.
     /// - Parameters:
     ///   - context: Where to draw.
     ///   - geometry: Where the picture is shown.
     private func drawReticle(_ context: GraphicsContext, _ geometry: PictureGeometry) {
         let center = geometry.view * 0.5
         let shown = geometry.picture * geometry.scale
-        let side = min(shown.x, shown.y)
-        let gap = side * 0.012
-        var path = Path()
-        for sign in [-1.0, 1.0] {
-            path.move(to: CGPoint(x: center.x + sign * gap, y: center.y))
-            path.addLine(to: CGPoint(x: center.x + sign * shown.x / 2, y: center.y))
-            path.move(to: CGPoint(x: center.x, y: center.y + sign * gap))
-            path.addLine(to: CGPoint(x: center.x, y: center.y + sign * shown.y / 2))
-        }
-        for circle in Self.circles { path.addPath(ring(center, radius: circle * side)) }
+        var path = ring(center, radius: Self.circle * min(shown.x, shown.y))
+        path.move(to: CGPoint(x: center.x - shown.x / 2, y: center.y))
+        path.addLine(to: CGPoint(x: center.x + shown.x / 2, y: center.y))
+        path.move(to: CGPoint(x: center.x, y: center.y - shown.y / 2))
+        path.addLine(to: CGPoint(x: center.x, y: center.y + shown.y / 2))
         context.stroke(path, with: .color(.red.opacity(0.75)), lineWidth: 1)
     }
 

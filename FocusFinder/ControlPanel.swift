@@ -14,7 +14,7 @@ import Telescope
 struct ControlPanel: View {
     /// The exposure times that the slider offers, in seconds; the camera's limits apply too. Longer ones would make
     /// centering slow.
-    private static let exposures = 0.001...4.0
+    private static let exposures = AutoExposure.range.lowerBound...4.0
 
     /// The turns that the buttons for the simulated focus knob make.
     private static let knobTurns = [(name: "1/8 turn", size: 1.0 / 8), (name: "1/50 turn", size: 1.0 / 50)]
@@ -47,17 +47,28 @@ struct ControlPanel: View {
                 }
             }
             .formStyle(.grouped)
-            Button(role: .destructive) {
-                session.stop()
-            } label: {
-                Text("Stop").font(.title2.bold()).frame(maxWidth: .infinity)
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(.red)
-            .controlSize(.large)
-            .keyboardShortcut(.cancelAction)
-            .help("Stops all motors (Esc)")
-            .padding()
+            stopOrStart
+        }
+    }
+
+    /// Stop, or Start after centering was stopped. Esc stops in both cases.
+    private var stopOrStart: some View {
+        let canResume = session.canResumeCentering
+        return Button {
+            if canResume { session.resumeCentering() } else { session.stop() }
+        } label: {
+            Text(canResume ? "START" : "STOP").font(.title2.bold()).frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .tint(canResume ? .green : .red)
+        .controlSize(.large)
+        .help(canResume ? "Goes on centering the star" : "Stops all motors (Esc)")
+        .padding()
+        .background {
+            Button("Stop all motors") { session.stop() }
+                .keyboardShortcut(.cancelAction)
+                .opacity(0)
+                .accessibilityHidden(true)
         }
     }
 
@@ -86,6 +97,8 @@ struct ControlPanel: View {
         if let info = session.cameraInfo {
             let times = info.exposureRange.clamped(to: Self.exposures)
             Section("Picture") {
+                Toggle("Auto exposure", isOn: $session.settings.setsExposure)
+                    .help("Keeps the star bright but not overexposed. Holds still while the mount moves.")
                 LabeledContent("Exposure") { Text(Self.text(seconds: session.settings.exposure)).monospacedDigit() }
                 // Each step of the slider multiplies the time, because it covers a wide range.
                 Slider(
@@ -96,6 +109,7 @@ struct ControlPanel: View {
                     }, in: log(times.lowerBound)...log(times.upperBound)
                 )
                 .labelsHidden()
+                .disabled(session.settings.setsExposure)
                 .accessibilityLabel("Exposure")
                 .accessibilityValue(Self.text(seconds: session.settings.exposure))
                 LabeledContent("Gain") { Text("\(session.settings.gain)").monospacedDigit() }
@@ -108,6 +122,10 @@ struct ControlPanel: View {
                 )
                 .labelsHidden()
                 .accessibilityLabel("Gain")
+                if let limit = session.exposureLimit {
+                    Text(limit == .tooBright ? "Too bright: lower the gain." : "Dim: focus first, or raise the gain.")
+                        .foregroundStyle(.secondary)
+                }
             }
         }
     }

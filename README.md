@@ -23,11 +23,13 @@ First version. It works with a simulated telescope; it has not yet been tried on
 You need macOS 15 or later. Connect the ZWO camera to the Mac by USB, and the NexStar+ hand control by the USB socket at its bottom. If the hand control isn't found, install *PL2303 Serial* from the App Store, which contains the driver for its USB chip.
 
 1. **Connect.** The app connects when it starts; press Connect after plugging something in later.
-2. **Focus.** With a Celestron focus motor, the app finds the sharpest point by itself. The motor must have been calibrated once with the hand control (Menu › Focuser › Calibration). Without a motor, the app asks for a small trial turn of the knob and then says which way and how far to turn. Lower the exposure for a bright star: focusing is most exact when the star isn't pure white.
-3. **Calibrate** with a star in the picture. The app moves the telescope a little in each direction and measures the backlash. This takes about a minute, so the star has to stay in the picture: do it while the mount tracks, or by day on a distant light. Do it again after turning the camera or changing the optics.
+2. **Focus.** With a Celestron focus motor, the app finds the sharpest point by itself. The motor must have been calibrated once with the hand control (Menu › Focuser › Calibration). Without a motor, the app asks for a small trial turn of the knob and then says which way and how far to turn. Focusing is most exact when the star isn't overexposed; *Auto exposure* takes care of that.
+3. **Calibrate** with a star in the picture. The app moves the telescope a little in each direction and measures the backlash. This takes about a minute, so the star has to stay in the picture: do it while the mount tracks, or by day on a distant light. If a move takes the star out of the picture, the app turns back until it sees the star again and goes on with shorter moves. Do it again after turning the camera or changing the optics.
 4. **Click a star** to center it. During an alignment on the hand control, press Align when the app says that the star is centered.
 
-**Stop** (Esc) stops all motors. If the app ever says that the telescope may still be moving, use the hand control or switch off the telescope.
+**Auto exposure** sets the exposure time so that the chosen star, or else the brightest one, is bright but not overexposed. It holds still while the mount moves. The gain stays yours: the app says when it should be higher or lower. Switch it off to set the exposure time yourself.
+
+**STOP** (Esc) stops all motors. After centering was stopped, the button changes to **START**, which goes on with the same star; Esc still stops. If the app ever says that the telescope may still be moving, use the hand control or switch off the telescope.
 
 To try the app without a telescope, choose Telescope › Use Simulated Telescope.
 

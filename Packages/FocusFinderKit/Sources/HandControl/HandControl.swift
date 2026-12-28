@@ -81,10 +81,10 @@ public actor HandControl {
     /// - Parameters:
     ///   - axis: The axis.
     ///   - direction: Which way.
-    ///   - rate: How fast. Valid range: 1 to 9.
+    ///   - rate: How fast. Valid range: `MoveRate.allowed`; anything faster is slowed down to that.
     /// - Throws: `HandControlError` when the hand control doesn't confirm it. The axis may be turning even then.
     public func move(_ axis: Axis, _ direction: Direction, rate: Int) async throws {
-        _ = try await send(.move(.init(axis), direction, rate: rate))
+        _ = try await send(.move(.init(axis), direction, rate: min(rate, MoveRate.allowed.upperBound)))
     }
 
     /// Stops an axis.

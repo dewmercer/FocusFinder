@@ -83,10 +83,37 @@ public final class SimulatedTelescope: Sendable {
         public var backlash: PerAxis<Double>
         /// How fast the motors really are, as a multiple of the speed they should have.
         public var speed: PerAxis<Double>
+        /// How fast each of the hand control's rates really is, as a multiple of what the app takes it for; the first
+        /// entry is a standstill. The manuals of Celestron's mounts give different speeds for the same rate.
+        public var rates = [Double](repeating: 1, count: 10)
+        /// How long after a command the motors begin to turn, in seconds. Valid range: 0 or more.
+        public var startDelay = 0.0
+        /// How long the motors take to reach their speed, in seconds. Valid range: 0 or more.
+        public var ramp = 0.0
+        /// How far the telescope creeps along while the motors only take up the slack, as a fraction of their way. Valid
+        /// range: 0 to 1.
+        public var creep = 0.0
+        /// Over how long a way of the motors the gears grip more and more firmly at the end of the slack, in arcseconds.
+        /// Valid range: 0 or more; at most the backlash.
+        public var softness = 0.0
+        /// How slowly the telescope settles after the gears have turned: the time in which all but about a third of
+        /// the way is made, in seconds. Valid range: 0 or more.
+        public var settling = 0.0
+        /// How far the air's unrest throws the stars about from picture to picture, as a standard deviation in pixels
+        /// along each side. Valid range: 0 or more.
+        public var unrest = 0.0
         /// How fast the stars drift, in pixels per second.
         public var drift: Vector2
         /// The focuser.
         public var focus: Focus
+
+        /// How long a motor would have to run at full speed to get as far as it does with its gentle start.
+        /// - Parameter time: For how long it has been running, in seconds; negative before it starts.
+        /// - Returns: The time in seconds.
+        func fullSpeedTime(_ time: Double) -> Double {
+            guard time > 0 else { return 0 }
+            return time < ramp ? time * time / (2 * ramp) : time - ramp / 2
+        }
         /// The noise of the picture, as a standard deviation.
         public var noise: Double
 
@@ -127,9 +154,29 @@ public final class SimulatedTelescope: Sendable {
         /// The play between them.
         let play: Double
 
+        /// How far soft gears have moved the driven part before they gripped fully.
+        var early = 0.0
+
+        /// Where the telescope is when the gears drag it along a little inside the play.
+        /// - Parameter creep: How much, as a fraction of the motor's way. Valid range: 0 to 1.
+        /// - Returns: The position.
+        func position(creep: Double) -> Double { output + early + creep * (motor - output) }
+
         /// Turns the motor.
-        /// - Parameter distance: How far; negative for the negative direction.
-        mutating func turn(_ distance: Double) {
+        /// - Parameters:
+        ///   - distance: How far; negative for the negative direction.
+        ///   - softness: Over how long a way the gears grip more and more firmly at the end of the play. Valid range: 0
+        ///     or more.
+        mutating func turn(_ distance: Double, softness: Double = 0) {
+            if softness > 0, distance != 0 {
+                // How much of the soft part is behind the motor, before and after.
+                let left = distance > 0 ? play - (motor - output) : motor - output
+                let before = max(softness - left, 0)
+                let after = min(max(softness - left + abs(distance), 0), softness)
+                // The speed rises evenly from 0 to the motor's own.
+                let way = (after * after - before * before) / (2 * softness)
+                early += distance > 0 ? way : -way
+            }
             motor += distance
             output = min(max(output, motor - play), motor)
         }
@@ -145,6 +192,10 @@ public final class SimulatedTelescope: Sendable {
         var axes: PerAxis<Gear>
         /// The speed of both motors in arcseconds per second; 0 when they stand still.
         var speeds = PerAxis(azimuth: 0.0, altitude: 0.0)
+        /// When each motor begins to turn after the last command, in seconds of the telescope's clock.
+        var starts = PerAxis(azimuth: 0.0, altitude: 0.0)
+        /// How far the telescope still is behind each axis's gears, in arcseconds.
+        var behind = PerAxis(azimuth: 0.0, altitude: 0.0)
         /// The focus motor and the focus it drives.
         var focus: Gear
         /// How far the user has turned the focus by hand.
@@ -219,7 +270,12 @@ public final class SimulatedTelescope: Sendable {
     /// - Parameters:
     ///   - axis: The axis.
     ///   - speed: The speed in arcseconds per second; negative for the negative direction.
-    func setSpeed(_ axis: Axis, _ speed: Double) { withState { $0.speeds[axis] = speed * setup.speed[axis] } }
+    func setSpeed(_ axis: Axis, _ speed: Double) {
+        withState {
+            $0.speeds[axis] = speed * setup.speed[axis]
+            $0.starts[axis] = $0.time + setup.startDelay
+        }
+    }
 
     /// Where the focus motor is.
     var focusMotor: Double { withState { $0.focus.motor } }
@@ -254,8 +310,10 @@ public final class SimulatedTelescope: Sendable {
     func view() -> (shift: Vector2, defocus: Double) {
         withState { state in
             let shift =
-                setup.response.azimuth * state.axes.azimuth.output
-                + setup.response.altitude * state.axes.altitude.output
+                setup.response.azimuth
+                * (state.axes.azimuth.position(creep: setup.creep) - state.behind.azimuth)
+                + setup.response.altitude
+                * (state.axes.altitude.position(creep: setup.creep) - state.behind.altitude)
                 + setup.drift * (state.time - state.start)
             return (shift, state.focus.output + state.knob - setup.focus.best)
         }
@@ -269,7 +327,17 @@ public final class SimulatedTelescope: Sendable {
         return state.withLock { state in
             let elapsed = max(now - state.time, 0)
             state.time = max(now, state.time)
-            for axis in Axis.allCases { state.axes[axis].turn(state.speeds[axis] * elapsed) }
+            for axis in Axis.allCases {
+                let running =
+                    setup.fullSpeedTime(now - state.starts[axis])
+                    - setup.fullSpeedTime(now - elapsed - state.starts[axis])
+                let before = state.axes[axis].position(creep: setup.creep)
+                state.axes[axis].turn(state.speeds[axis] * running, softness: setup.softness)
+                let way =
+                    state.behind[axis] + state.axes[axis].position(creep: setup.creep)
+                    - before
+                state.behind[axis] = setup.settling > 0 ? way * exp(-elapsed / setup.settling) : 0
+            }
             let distance = state.focusTarget - state.focus.motor
             let step = min(abs(distance), Self.focusSpeed * elapsed)
             if step == abs(distance) {

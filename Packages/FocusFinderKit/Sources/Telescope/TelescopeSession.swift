@@ -48,6 +48,9 @@ public enum Activity: Sendable, Equatable {
     private static let markRadius = 0.1
     /// After how many pictures without it the chosen star's mark disappears.
     private static let allowedMisses = 10
+    /// How long after the last press of Stop centering can go on, in seconds. Long enough that nobody who presses
+    /// Stop repeatedly starts the motors again.
+    private static let resumeDelay = 1.0
 
     /// The latest picture, or nil before the first.
     public private(set) var frame: Frame?
@@ -67,6 +70,8 @@ public enum Activity: Sendable, Equatable {
     public private(set) var activity = Activity.idle
     /// One line for the user: what the app is doing or what went wrong.
     public private(set) var message = "Connect the camera and the hand control."
+    /// Why the automatic exposure can't make the picture better, or nil.
+    public private(set) var exposureLimit: AutoExposure.Limit?
     /// How to turn the focus knob, while the app guides the user.
     public private(set) var advice: KnobGuide.Advice?
     /// The settings; changes take effect at once and are saved.
@@ -84,6 +89,8 @@ public enum Activity: Sendable, Equatable {
     private var mover: MountMover?
     /// Watches the star while the camera is connected.
     private var watcher: StarWatcher?
+    /// Where the watcher last saw the star when a picture was shown, in pixels; nil before it did.
+    private var lastWatched: Vector2?
     /// Reads the camera.
     private var cameraLoop: Task<Void, Never>?
     /// Connects the devices.
@@ -92,6 +99,14 @@ public enum Activity: Sendable, Equatable {
     private var operation: Task<Void, Never>?
     /// Guides the user's hand while focusing.
     private var guide: KnobGuide?
+    /// Chooses the exposure time.
+    private var autoExposure = AutoExposure()
+    /// Whether centering is what the user stopped last.
+    private var wasCentering = false
+    /// Whether the user stopped centering, has let go of Stop for a while, and hasn't started anything since.
+    private var isCenteringStopped = false
+    /// Counts what the user stopped and started, to notice when something came in between.
+    private var turns = 0
     /// How many pictures in a row were without the chosen star.
     private var misses = 0
 
@@ -213,6 +228,7 @@ public enum Activity: Sendable, Equatable {
                 let stars = await Self.stars(in: frame.image)
                 try Task.checkCancellation()
                 await show(frame, stars)
+                adjustExposure(after: frame, info: info)
             }
         } catch {
             await hub.finish(error)
@@ -235,7 +251,12 @@ public enum Activity: Sendable, Equatable {
     ///   - frame: The picture.
     ///   - stars: The stars in it.
     private func show(_ frame: Frame, _ stars: [Star]) async {
-        let expected = activity == .idle ? chosenStar?.position : await watcher?.position
+        // While the mount moves, the watcher doesn't look: then the mark follows the star from picture to picture.
+        var expected = chosenStar?.position
+        if activity != .idle, let watched = await watcher?.position, watched != lastWatched || expected == nil {
+            expected = watched
+            lastWatched = watched
+        }
         self.frame = frame
         self.stars = stars
         guard let expected else { return }
@@ -248,18 +269,57 @@ public enum Activity: Sendable, Equatable {
         }
     }
 
+    /// Chooses the exposure time for the next pictures, if the user leaves that to the app.
+    /// - Parameters:
+    ///   - frame: The latest picture, already shown.
+    ///   - info: The camera's limits.
+    private func adjustExposure(after frame: Frame, info: CameraInfo) {
+        guard settings.setsExposure else {
+            autoExposure = AutoExposure()
+            exposureLimit = nil
+            return
+        }
+        var star = chosenStar
+        switch activity {
+        case .calibrating, .centering:
+            // Moves are timed by the pictures, and a star doesn't get brighter by moving.
+            autoExposure = AutoExposure()
+            return
+        case .focusing, .guiding:
+            // Without the star there is nothing to go by.
+            guard star != nil, misses == 0 else { return }
+        case .idle:
+            guard misses == 0 || star == nil else { return }
+            star = star ?? stars.first { !$0.touchesEdge } ?? stars.first
+        }
+        let range = AutoExposure.range.clamped(to: info.exposureRange)
+        let sky = AutoExposure.sky(of: frame.image)
+        if let seconds = autoExposure.seconds(after: frame.exposure, star: star?.peak, sky: sky, range: range) {
+            settings.exposure = seconds
+        }
+        if exposureLimit != autoExposure.limit { exposureLimit = autoExposure.limit }
+    }
+
     // MARK: Working
 
     /// Chooses the star at a place in the picture and centers it.
     /// - Parameter position: The place in unflipped picture pixels.
     public func click(at position: Vector2) {
-        guard activity == .idle, frame != nil else { return }
+        guard activity == .idle, let frame else { return }
         guard let star = StarDetector.nearest(to: position, in: stars, within: Self.clickRadius * shorterSide) else {
             message = "No star there. Click on a star."
             return
         }
         chosenStar = star
         misses = 0
+        center(star, exposure: frame.exposure)
+    }
+
+    /// Brings a star to the center, or says what is missing for that.
+    /// - Parameters:
+    ///   - star: The star, as in the latest picture.
+    ///   - exposure: That picture's exposure.
+    private func center(_ star: Star, exposure: Exposure) {
         guard let mover, let watcher, mount.isConnected else {
             message = "Connect the hand control to center the star."
             return
@@ -271,7 +331,7 @@ public enum Activity: Sendable, Equatable {
         let finish = settings.finish
         let tolerance = max(Self.tolerance.pixels, Self.tolerance.fraction * shorterSide)
         start(.centering, "Centering the star…") {
-            await watcher.follow(star)
+            await watcher.follow(star, exposure: exposure)
             try await Centerer(mover: mover, watcher: watcher, calibration: calibration)
                 .center(finish: finish, tolerance: tolerance)
             return "Centered. During an alignment, press Align on the hand control now."
@@ -297,7 +357,7 @@ public enum Activity: Sendable, Equatable {
     /// Focuses with the motor, or guides the user's hand when there is none.
     public func focus() {
         guard activity == .idle else { return }
-        guard let watcher else {
+        guard let watcher, let frame else {
             message = "Connect the camera to focus."
             return
         }
@@ -305,7 +365,11 @@ public enum Activity: Sendable, Equatable {
         /// Follows the star that the user chose, or else the one nearest the center.
         /// - Throws: `TelescopeError.noStar`, `CameraError`, or `CancellationError`.
         @Sendable func follow() async throws {
-            if let star { await watcher.follow(star) } else { try await watcher.followStarNearestCenter() }
+            if let star {
+                await watcher.follow(star, exposure: frame.exposure)
+            } else {
+                try await watcher.followStarNearestCenter()
+            }
         }
         if let handControl, hasFocusMotor, mount.isConnected {
             let clock = clock
@@ -329,9 +393,25 @@ public enum Activity: Sendable, Equatable {
         showAdvice()
     }
 
+    /// Whether centering was stopped and can go on: the star is still there, and the motors stand still for sure.
+    public var canResumeCentering: Bool {
+        isCenteringStopped && activity == .idle && chosenStar != nil && mount.isConnected && camera.isConnected
+    }
+
+    /// Goes on with the centering that was stopped, with the same star.
+    public func resumeCentering() {
+        guard canResumeCentering, let chosenStar, let frame else { return }
+        center(chosenStar, exposure: frame.exposure)
+    }
+
     /// Stops whatever is moving.
     public func stop() {
         let operation = activity == .idle ? nil : operation
+        // Pressing Stop again puts off going on, but doesn't rule it out.
+        wasCentering = activity == .centering || (activity == .idle && wasCentering)
+        isCenteringStopped = false
+        turns += 1
+        let turn = turns
         operation?.cancel()
         guard let mover, let handControl, mount.isConnected else { return }
         let stopsFocuser = hasFocusMotor
@@ -345,6 +425,13 @@ public enum Activity: Sendable, Equatable {
             } else if operation == nil {
                 message = "Stopped."
             }
+            guard isStopped, wasCentering, turn == turns, let watcher else { return }
+            let star = try? await watcher.findAgain()
+            guard turn == turns else { return }
+            chosenStar = star
+            misses = 0
+            guard (try? await clock.sleep(Self.resumeDelay)) != nil, turn == turns else { return }
+            isCenteringStopped = true
         }
     }
 
@@ -354,6 +441,9 @@ public enum Activity: Sendable, Equatable {
     ///   - message: What the user is told at the start.
     ///   - body: Does it and returns what the user is told at the end.
     private func start(_ activity: Activity, _ message: String, _ body: @escaping () async throws -> String) {
+        turns += 1
+        wasCentering = false
+        isCenteringStopped = false
         self.activity = activity
         self.message = message
         operation = Task {

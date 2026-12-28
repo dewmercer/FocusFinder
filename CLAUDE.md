@@ -31,7 +31,10 @@ All logic is in `Packages/FocusFinderKit`; the app (`FocusFinder/`) holds only t
 Things that are easy to get wrong:
 
 - **Every move ends with a confirmed stop**, also on errors and cancellation. Move the mount only through `MountMover.perform`, and the focuser only through `AutoFocuser`.
+- **Never faster than rate 2** (`MoveRate.allowed`), by the owner's decision. `HandControl.move` enforces it; `AxisMove.moves` splits long ways into moves of at most 4 seconds.
+- **How fast a rate really is differs between mounts**: the manuals give 2× and 4× sidereal for rates 1 and 2, or 0.5× and 1×. Don't conclude from a slow move how far a fast one goes (`Setup.rates` simulates it).
 - **Moves are judged by pictures that began after them.** `Frame.startTime` and all waiting use one `TelescopeClock`, which camera and session must share. `VideoCamera` reads all the time so that no old picture looks new.
+- **The exposure changes by itself**, also while focusing. Compare a star's light between pictures only relative to `Frame.exposure`. `VideoCamera` leaves out the pictures that may still have the old exposure.
 - **The mount may not be tracking**, so stars drift by up to 15″ a second. Measurements subtract the drift; anything slow loses the star.
 - **Scales differ a lot between telescopes.** On a C8 a step of the focus motor changes a star's radius by about 0.24 pixels. Derive step sizes from what the star does.
 - Positions are always unflipped picture pixels; `PictureGeometry` converts clicks. Positive azimuth is right, positive altitude is up.

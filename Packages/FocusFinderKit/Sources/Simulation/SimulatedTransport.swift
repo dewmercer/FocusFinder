@@ -69,7 +69,8 @@ struct SimulatedTransport: SerialTransport {
         switch command[3] {
         case 0xFE: return [7, 11]
         case 0x24, 0x25:
-            let speed = MoveRate.arcsecondsPerSecond(Int(command[4]))
+            let rate = Int(command[4])
+            let speed = MoveRate.arcsecondsPerSecond(rate) * telescope.setup.rates[rate]
             telescope.setSpeed(axis, command[3] == 0x24 ? speed : -speed)
             return []
         default: return nil

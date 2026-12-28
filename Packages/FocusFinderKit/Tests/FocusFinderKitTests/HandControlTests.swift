@@ -56,7 +56,7 @@ private func version(_ device: UInt8, _ length: UInt8) -> [UInt8] { [0x50, 1, de
 private let mountAnswers: [[UInt8]: [UInt8]] = [
     [0x4B, 0x2A]: [0x2A], [0x56]: [5, 31], [0x4A]: [0],
     version(0x10, 2): [7, 11], version(0x11, 2): [7, 11],
-    [0x50, 2, 0x10, 0x24, 3, 0, 0, 0]: [], [0x50, 2, 0x11, 0x25, 5, 0, 0, 0]: [],
+    [0x50, 2, 0x10, 0x24, 1, 0, 0, 0]: [], [0x50, 2, 0x11, 0x25, 2, 0, 0, 0]: [],
     [0x50, 2, 0x10, 0x24, 0, 0, 0, 0]: [],
 ]
 
@@ -87,16 +87,16 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
         await #expect(throws: HandControlError.badReply) { try await control.connect() }
     }
 
-    /// Moves and stops are sent as the protocol wants them.
+    /// Moves and stops are sent as the protocol wants them, and nothing faster than rate 2.
     @Test func movesAndStops() async throws {
         let transport = ScriptedTransport(mountAnswers)
         let control = HandControl(transport: transport)
-        try await control.move(.azimuth, .positive, rate: 3)
+        try await control.move(.azimuth, .positive, rate: 1)
         try await control.move(.altitude, .negative, rate: 5)
         try await control.stop(.azimuth)
         #expect(
             transport.commands == [
-                [0x50, 2, 0x10, 0x24, 3, 0, 0, 0], [0x50, 2, 0x11, 0x25, 5, 0, 0, 0],
+                [0x50, 2, 0x10, 0x24, 1, 0, 0, 0], [0x50, 2, 0x11, 0x25, 2, 0, 0, 0],
                 [0x50, 2, 0x10, 0x24, 0, 0, 0, 0],
             ])
     }

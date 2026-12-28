@@ -133,6 +133,24 @@ private final class FakeDriver: CameraDriver {
         #expect(!driver.isOpen)
     }
 
+    /// After a change, the pictures that may still have the old exposure are left out: their time and brightness
+    /// would be misjudged.
+    @Test func skipsPicturesDuringExposureChange() async throws {
+        let driver = FakeDriver()
+        let camera = VideoCamera(driver: driver, clock: VirtualClock())
+        _ = try await camera.open()
+        try await camera.setExposure(seconds: 1, gain: 0)
+        try await wait { driver.exposures == [1] }
+        driver.add(.picture(1))
+        #expect(try await camera.nextFrame().exposure == Exposure(seconds: 1, gain: 0))
+        try await camera.setExposure(seconds: 0.1, gain: 5)
+        try await wait { driver.exposures == [1, 0.1] }
+        for value in [2, 3, 4] { driver.add(.picture(UInt16(value))) }
+        let frame = try await camera.nextFrame()
+        #expect(frame.image.pixels[0] == 4 && frame.exposure == Exposure(seconds: 0.1, gain: 5))
+        await camera.close()
+    }
+
     /// Whoever is slow gets the latest picture, not a queue of old ones.
     @Test func skipsOldPictures() async throws {
         let driver = FakeDriver()

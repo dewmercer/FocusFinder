@@ -69,6 +69,9 @@ public final class VideoCamera: Camera {
     private static let transferTime = 0.1
     /// How long the driver may wait for a picture at a time, in seconds. Short, so that closing is quick.
     private static let slice = 0.25
+    /// How many pictures after a change of the exposure may still have the old one: the picture being taken and one
+    /// waiting in the driver.
+    private static let outdatedPictures = 2
     /// Without a picture for three exposures and this many seconds, the camera counts as unplugged.
     private static let patience = 2.0
 
@@ -79,7 +82,7 @@ public final class VideoCamera: Camera {
         /// Whether the thread has been told to end.
         var shouldStop = false
         /// The exposure to set before the next read, or nil.
-        var exposure: (seconds: Double, gain: Int)?
+        var exposure: Exposure?
         /// The latest picture, or nil when it has been handed out.
         var latest: Frame?
         /// Those who wait for a picture.
@@ -119,7 +122,7 @@ public final class VideoCamera: Camera {
         }
     }
 
-    /// Sets how bright the pictures are, from one of the next pictures on.
+    /// Sets how bright the pictures are, from one of the next pictures on. Those that come before it are left out.
     /// - Parameters:
     ///   - seconds: The exposure time, within the camera's range.
     ///   - gain: The gain, within the camera's range.
@@ -127,7 +130,7 @@ public final class VideoCamera: Camera {
     public func setExposure(seconds: Double, gain: Int) async throws {
         try state.withLock { state in
             if let failure = state.failure { throw failure }
-            state.exposure = (seconds, gain)
+            state.exposure = Exposure(seconds: seconds, gain: gain)
         }
     }
 
@@ -208,7 +211,9 @@ public final class VideoCamera: Camera {
         let buffer = UnsafeMutableBufferPointer<UInt16>.allocate(capacity: width * height)
         buffer.initialize(repeating: 0)
         defer { buffer.deallocate() }
-        var seconds = 0.0
+        var current = Exposure(seconds: 0, gain: 0)
+        var isFirst = true
+        var outdated = 0
         var lastPicture = ContinuousClock.now
         while true {
             let (shouldStop, exposure) = state.withLock { state in
@@ -218,20 +223,27 @@ public final class VideoCamera: Camera {
             if shouldStop { return }
             if let exposure {
                 try driver.setExposure(seconds: exposure.seconds, gain: exposure.gain)
-                seconds = exposure.seconds
+                // Before the first setting the app has seen no pictures, so nothing can be mixed up.
+                outdated = isFirst ? 0 : Self.outdatedPictures
+                isFirst = false
+                current = exposure
                 lastPicture = .now
             }
             guard try driver.read(into: buffer, timeout: Self.slice) else {
-                if ContinuousClock.now - lastPicture > .seconds(3 * seconds + Self.patience) {
+                if ContinuousClock.now - lastPicture > .seconds(3 * current.seconds + Self.patience) {
                     throw CameraError.disconnected
                 }
                 continue
             }
             lastPicture = .now
-            let start = clock.now - seconds - Self.transferTime
+            if outdated > 0 {
+                outdated -= 1
+                continue
+            }
+            let start = clock.now - current.seconds - Self.transferTime
             let image = GrayImage.binned(
                 raw16: UnsafeBufferPointer(buffer), width: width, height: height, factor: Self.binning)
-            let frame = Frame(image: image, startTime: start)
+            let frame = Frame(image: image, startTime: start, exposure: current)
             let waiting = state.withLock { state in
                 defer { state.waiting = [] }
                 if state.waiting.isEmpty { state.latest = frame }

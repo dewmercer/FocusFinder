@@ -45,7 +45,7 @@ public enum CenteringPlanner {
     ///   - backlash: Its backlash in arcseconds. Valid range: 0 or more.
     ///   - finish: The direction of its last move.
     ///   - last: Which way it moved last, or nil when that isn't known.
-    /// - Returns: No, one or two moves.
+    /// - Returns: The moves: none, some in the finish direction, or some against it and then some in it.
     private static func moves(
         _ axis: Axis, distance: Double, backlash: Double, finish: Direction, last: Direction?
     ) -> [AxisMove] {
@@ -54,13 +54,14 @@ public enum CenteringPlanner {
         let ahead = distance * Double(finish.rawValue)
         if ahead > 0 {
             let slack = last == finish ? 0 : backlash
-            return [AxisMove(axis: axis, direction: finish, arcseconds: ahead + slack)]
+            return AxisMove.moves(axis: axis, direction: finish, arcseconds: ahead + slack)
         }
         let margin = max(smallestMargin, backlash / 2)
         let slack = last == finish.opposite ? 0 : backlash
-        let back = AxisMove(axis: axis, direction: finish.opposite, arcseconds: max(-ahead, 0) + margin + slack)
-        // A move cut short by the time limit has not reached the far side yet.
-        guard back.seconds < AxisMove.longest else { return [back] }
-        return [back, AxisMove(axis: axis, direction: finish, arcseconds: margin + backlash)]
+        let distance = max(-ahead, 0) + margin + slack
+        let back = AxisMove.moves(axis: axis, direction: finish.opposite, arcseconds: distance)
+        // When it is too far for one go, the far side isn't reached yet.
+        guard distance <= AxisMove.farthest else { return back }
+        return back + AxisMove.moves(axis: axis, direction: finish, arcseconds: margin + backlash)
     }
 }

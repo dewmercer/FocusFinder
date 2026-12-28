@@ -8,20 +8,44 @@
 
 import Foundation
 
-/// A picture and when it was taken.
+/// How long and how sensitively a picture is taken.
+public struct Exposure: Sendable, Equatable {
+    /// The exposure time in seconds. Valid range: above 0.
+    public var seconds: Double
+    /// The gain in the camera's steps of 0.1 dB. Valid range: 0 or more.
+    public var gain: Int
+
+    /// An exposure.
+    /// - Parameters:
+    ///   - seconds: The exposure time. Valid range: above 0.
+    ///   - gain: The gain in steps of 0.1 dB. Valid range: 0 or more.
+    public init(seconds: Double, gain: Int) {
+        self.seconds = seconds
+        self.gain = gain
+    }
+
+    /// How bright it makes a star, compared with one second at gain 0.
+    public var light: Double { seconds * pow(10, Double(gain) / 200) }
+}
+
+/// A picture and how it was taken.
 public struct Frame: Sendable {
     /// The picture.
     public let image: GrayImage
     /// When its exposure began, on the telescope's clock.
     public let startTime: Double
+    /// The exposure that it was taken with.
+    public let exposure: Exposure
 
-    /// A picture and its time.
+    /// A picture and how it was taken.
     /// - Parameters:
     ///   - image: The picture.
     ///   - startTime: When its exposure began, on the telescope's clock.
-    public init(image: GrayImage, startTime: Double) {
+    ///   - exposure: The exposure that it was taken with.
+    public init(image: GrayImage, startTime: Double, exposure: Exposure) {
         self.image = image
         self.startTime = startTime
+        self.exposure = exposure
     }
 }
 

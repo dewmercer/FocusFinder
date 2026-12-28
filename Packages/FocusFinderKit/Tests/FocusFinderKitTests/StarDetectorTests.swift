@@ -81,7 +81,7 @@ import Testing
     /// The nearest star is found only within the distance asked for.
     @Test func findsNearest() {
         let stars = [Vector2(x: 10, y: 10), Vector2(x: 50, y: 10)].map {
-            Star(position: $0, halfFluxRadius: 2, flux: 1000, isSaturated: false, touchesEdge: false)
+            Star(position: $0, halfFluxRadius: 2, flux: 1000, peak: 0.5, isSaturated: false, touchesEdge: false)
         }
         #expect(StarDetector.nearest(to: Vector2(x: 44, y: 10), in: stars, within: 10) == stars[1])
         #expect(StarDetector.nearest(to: Vector2(x: 30, y: 10), in: stars, within: 10) == nil)

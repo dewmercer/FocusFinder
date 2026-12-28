@@ -15,6 +15,8 @@ public struct Star: Sendable, Equatable {
     public var halfFluxRadius: Double
     /// All its light: the sum of its pixels above the background.
     public var flux: Double
+    /// Its brightest pixel, as a fraction of the brightest that a picture can show. Valid range: 0 to 1.
+    public var peak: Double
     /// Whether some of it is too bright for the camera.
     public var isSaturated: Bool
     /// Whether the picture's edge cuts it off, so that its position and size are not to be trusted.
@@ -25,12 +27,16 @@ public struct Star: Sendable, Equatable {
     ///   - position: Where its light is centered, in pixels.
     ///   - halfFluxRadius: The radius that holds half its light, in pixels. Valid range: 0 or more.
     ///   - flux: All its light. Valid range: above 0.
+    ///   - peak: Its brightest pixel, as a fraction of the brightest possible. Valid range: 0 to 1.
     ///   - isSaturated: Whether some of it is too bright for the camera.
     ///   - touchesEdge: Whether the picture's edge cuts it off.
-    public init(position: Vector2, halfFluxRadius: Double, flux: Double, isSaturated: Bool, touchesEdge: Bool) {
+    public init(
+        position: Vector2, halfFluxRadius: Double, flux: Double, peak: Double, isSaturated: Bool, touchesEdge: Bool
+    ) {
         self.position = position
         self.halfFluxRadius = halfFluxRadius
         self.flux = flux
+        self.peak = peak
         self.isSaturated = isSaturated
         self.touchesEdge = touchesEdge
     }
@@ -186,7 +192,7 @@ public enum StarDetector {
             return column == 0 || row == 0 || column == grid.columns - 1 || row == grid.rows - 1
         }
         return Star(
-            position: position, halfFluxRadius: radius, flux: flux,
+            position: position, halfFluxRadius: radius, flux: flux, peak: Double(peak) / Double(UInt16.max),
             isSaturated: peak >= saturation, touchesEdge: touchesEdge
         )
     }

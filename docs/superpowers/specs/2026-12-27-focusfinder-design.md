@@ -55,7 +55,7 @@ One window: the picture on the left; on the right the connections, exposure and 
 
 ## Behavior
 
-**Calibrate.** Uses the star nearest the center. It measures the drift first. For each axis it moves in the positive direction to take up the slack, moves again to measure the speed, then reverses in short steps until the star moves. The backlash is the reversing time minus the time the star really moved. Afterwards it brings the star back.
+**Calibrate.** Uses the star nearest the center. It measures the drift first. For each axis it moves in the positive direction to take up the slack, moves again to measure the speed, then reverses in short steps until the star moves. The backlash is the reversing time minus the time the star really moved. Afterwards it brings the star back. When a move takes the star out of the picture, that move is taken back until the star is there again, and the axis is calibrated anew with moves half as long.
 
 **Center.** It works out how far each axis must go, allowing for drift and for backlash when an axis reverses. An axis that must go against its finish direction goes past the target and comes back. It repeats until the star is within tolerance *and* each axis last moved in its finish direction. It gives up with a message if the star is lost or the error stops shrinking.
 
@@ -63,7 +63,7 @@ One window: the picture on the left; on the right the connections, exposure and 
 
 **Focus by hand.** Asks for a quarter turn clockwise and a click on Done. From the change it works out the direction and the distance, then updates as the user turns. It says "in focus" only once the star has been seen to pass its smallest size and return to it. It remembers the size change per turn.
 
-**Safety.** Every timed move ends with a stop, also when it fails or is cancelled, and a stop is tried several times. Quitting, sleep and Stop stop both axes and the focuser. Automatic moves use at most rate 5. If a stop can't be confirmed, the app says to use the hand control or switch off the mount. A crash in the middle of a move can't be covered; moves are kept to a few seconds for that reason.
+**Safety.** Every timed move ends with a stop, also when it fails or is cancelled, and a stop is tried several times. Quitting, sleep and Stop stop both axes and the focuser. Moves use at most rate 2, by the owner's decision; long ways are split into several moves. If a stop can't be confirmed, the app says to use the hand control or switch off the mount. A crash in the middle of a move can't be covered; moves are kept to a few seconds for that reason.
 
 ## My calls
 

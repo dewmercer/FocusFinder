@@ -22,6 +22,8 @@ public struct SessionSettings: Codable, Sendable, Equatable {
     public var flipsHorizontally = false
     /// Whether the picture is shown upside down.
     public var flipsVertically = false
+    /// Whether the app chooses the exposure time itself.
+    public var setsExposure = true
     /// The exposure time in seconds. Valid range: above 0; the camera's limits are applied when it is used.
     public var exposure = 0.2
     /// The gain in the camera's steps. Valid range: 0 or more; the camera's limits are applied when it is used.
@@ -35,6 +37,24 @@ public struct SessionSettings: Codable, Sendable, Equatable {
 
     /// The settings of a first start.
     public init() {}
+
+    /// Reads saved settings. Those that an older version of the app didn't know keep the value of a first start, so
+    /// that a new setting doesn't cost the user the calibration.
+    /// - Parameter decoder: What to read from.
+    /// - Throws: `DecodingError` when a setting has a value that can't be read.
+    public init(from decoder: any Decoder) throws {
+        let saved = try decoder.container(keyedBy: CodingKeys.self)
+        finish = try saved.decodeIfPresent(PerAxis<Direction>.self, forKey: .finish) ?? finish
+        showsReticle = try saved.decodeIfPresent(Bool.self, forKey: .showsReticle) ?? showsReticle
+        flipsHorizontally = try saved.decodeIfPresent(Bool.self, forKey: .flipsHorizontally) ?? flipsHorizontally
+        flipsVertically = try saved.decodeIfPresent(Bool.self, forKey: .flipsVertically) ?? flipsVertically
+        setsExposure = try saved.decodeIfPresent(Bool.self, forKey: .setsExposure) ?? setsExposure
+        exposure = try saved.decodeIfPresent(Double.self, forKey: .exposure) ?? exposure
+        gain = try saved.decodeIfPresent(Int.self, forKey: .gain) ?? gain
+        portPath = try saved.decodeIfPresent(String.self, forKey: .portPath)
+        calibration = try saved.decodeIfPresent(MountCalibration.self, forKey: .calibration)
+        sizePerTurn = try saved.decodeIfPresent(Double.self, forKey: .sizePerTurn)
+    }
 
     /// The saved settings, or those of a first start when there are none that can be read.
     /// - Parameter defaults: Where they are saved.
