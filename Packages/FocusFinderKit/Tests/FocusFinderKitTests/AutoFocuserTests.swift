@@ -52,6 +52,17 @@ import Testing
         #expect(size < 4 && !test.telescope.isMoving)
     }
 
+    /// Alignment stars are so bright that they overexpose the camera; their light seems to change a lot with focus.
+    @Test(arguments: [1e7, 1e8], [-200.0, 200])
+    func focusesOnOverexposedStar(brightness: Double, offset: Double) async throws {
+        let test = try await TestTelescope { setup in
+            setup.stars = [.init(position: TestTelescope.center, brightness: brightness)]
+            setup.focus = .init(position: 20000 + offset, best: 20000, limits: 2000...40000)
+        }
+        _ = try await focus(test)
+        #expect(abs(test.telescope.defocus) < 10)
+    }
+
     /// When the best focus is out of reach, the user is told and the motor stays within its limits.
     @Test(arguments: [19000...20500, 21100...24000])
     func reportsFocusBeyondLimits(limits: ClosedRange<Int>) async throws {

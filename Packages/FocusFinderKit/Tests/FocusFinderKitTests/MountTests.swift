@@ -185,6 +185,38 @@ private struct UnpluggingClock: TelescopeClock {
         #expect((star.position - TestTelescope.center).length < tolerance + 0.5)
     }
 
+    /// Turning left and right moves a star less, the higher the telescope points. A calibration made at one altitude
+    /// has to work at others: here it moves the star from a third as far to three times as far as calibrated.
+    @Test(arguments: [0.33, 0.6, 1.7, 3.0], [Vector2(x: 90, y: 300), Vector2(x: 420, y: 60)])
+    func worksAtOtherAltitudes(factor: Double, place: Vector2) async throws {
+        let test = try await TestTelescope {
+            $0.stars = [.init(position: place, brightness: 300_000)]
+            $0.response = PerAxis(
+                azimuth: TestTelescope.response.azimuth * factor, altitude: TestTelescope.response.altitude)
+        }
+        try await center(test, starAt: place)
+        let star = try #require(try await test.stars().first)
+        #expect((star.position - TestTelescope.center).length < tolerance + 0.5)
+        #expect(await test.mover.lastDirection == PerAxis(azimuth: .positive, altitude: .positive))
+    }
+
+    /// The same star drifting as it does without tracking, at the scale of a C8: 15 arcseconds a second.
+    @Test func leadsDriftingStarAtLongFocalLength() async throws {
+        let place = Vector2(x: 330, y: 230)
+        let scale = 3.0
+        let test = try await TestTelescope {
+            $0.stars = [.init(position: place, brightness: 300_000)]
+            $0.response = PerAxis(azimuth: $0.response.azimuth * scale, altitude: $0.response.altitude * scale)
+            $0.drift = Vector2(x: 12, y: -13)
+        }
+        var fitting = calibration
+        fitting.response = PerAxis(
+            azimuth: calibration.response.azimuth * scale, altitude: calibration.response.altitude * scale)
+        try await center(test, starAt: place, calibration: fitting)
+        let star = try #require(try await test.stars().first)
+        #expect((star.position - TestTelescope.center).length < tolerance + 8)
+    }
+
     /// A drifting star is caught in the middle.
     @Test func leadsDriftingStar() async throws {
         let place = Vector2(x: 330, y: 230)

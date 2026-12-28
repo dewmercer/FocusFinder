@@ -145,6 +145,7 @@ private struct FastClock: TelescopeClock {
         try await wait { telescope.isMoving }
         #expect(await session.shutDown())
         #expect(!telescope.isMoving && session.camera == .disconnected && session.mount == .disconnected)
+        #expect(session.message.contains("Press Connect"))
         await #expect(throws: CameraError.disconnected) { try await telescope.camera.nextFrame() }
     }
 

@@ -142,6 +142,8 @@ public enum Activity: Sendable, Equatable {
         cameraLoop?.cancel()
         await cameraLoop?.value
         cameraLoop = nil
+        message =
+            isStopped ? "Disconnected. Press Connect to go on." : TelescopeError.stopNotConfirmed.localizedDescription
         return isStopped
     }
 

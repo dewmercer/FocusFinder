@@ -34,6 +34,8 @@ public actor StarWatcher {
     private static let brightnessFactor = 2.5
     /// How far the star may be from where it is expected, as a fraction of the picture's shorter side.
     private static let searchRadius = 0.35
+    /// The same after a move whose effect is uncertain.
+    private static let wideSearchRadius = 0.7
     /// How many pictures without the star are put up with, for a passing cloud or a bump.
     private static let allowedMisses = 3
     /// The fewest pictures that a drift is measured from.
@@ -45,8 +47,11 @@ public actor StarWatcher {
     private let frames: any FrameSource
     /// The clock that the pictures are timed with.
     private let clock: any TelescopeClock
-    /// Where the star is expected at `time`, and how bright; nil before a star was chosen.
-    private var target: (position: Vector2, flux: Double, time: Double)?
+    /// Where the star is expected at `time`, how bright, and whether too bright for the camera; nil before a star was
+    /// chosen.
+    private var target: (position: Vector2, flux: Double, isSaturated: Bool, time: Double)?
+    /// Whether the star has to be searched for widely, because it isn't known well where the last move took it.
+    private var isUncertain = false
     /// How fast the star drifts, in pixels per second.
     public private(set) var drift = Vector2.zero
     /// The picture's width and height in pixels; 0 before the first picture.
@@ -71,8 +76,9 @@ public actor StarWatcher {
     /// Chooses the star to follow.
     /// - Parameter star: The star, as seen just now.
     public func follow(_ star: Star) {
-        target = (star.position, star.flux, clock.now)
+        target = (star.position, star.flux, star.isSaturated, clock.now)
         drift = .zero
+        isUncertain = false
     }
 
     /// Chooses the star nearest the center, leaving out dim ones and those at the edge.
@@ -87,8 +93,11 @@ public actor StarWatcher {
     }
 
     /// Tells where the star will be after a move, so that it is looked for there.
-    /// - Parameter position: The position in pixels.
-    public func expect(at position: Vector2) {
+    /// - Parameters:
+    ///   - position: The position in pixels.
+    ///   - isUncertain: Whether the star may well be somewhere else.
+    public func expect(at position: Vector2, isUncertain: Bool = false) {
+        self.isUncertain = isUncertain
         target?.position = position
         target?.time = clock.now
     }
@@ -131,7 +140,8 @@ public actor StarWatcher {
             let frame = try await nextImage()
             if let star = find(in: frame) {
                 seen.append((star, frame.startTime))
-                target = (star.position, star.flux, frame.startTime)
+                target = (star.position, star.flux, star.isSaturated, frame.startTime)
+                isUncertain = false
             } else {
                 misses += 1
                 if misses > Self.allowedMisses { throw TelescopeError.starLost }
@@ -156,10 +166,12 @@ public actor StarWatcher {
     private func find(in frame: Frame) -> Star? {
         guard let target else { return nil }
         let expected = target.position + drift * (frame.startTime - target.time)
-        let radius = Self.searchRadius * shorterSide
+        let radius = (isUncertain ? Self.wideSearchRadius : Self.searchRadius) * shorterSide
         let matches = StarDetector.stars(in: frame.image).compactMap { star -> (star: Star, mismatch: Double)? in
             let distance = (star.position - expected).length / radius
-            let brightness = abs(log(star.flux / target.flux)) / log(Self.brightnessFactor)
+            // The light of an overexposed star can't be measured: the sharper it gets, the more of it is lost.
+            let isMeasured = !star.isSaturated && !target.isSaturated
+            let brightness = isMeasured ? abs(log(star.flux / target.flux)) / log(Self.brightnessFactor) : 0
             guard !star.touchesEdge, distance <= 1, brightness <= 1 else { return nil }
             return (star, distance + brightness)
         }
