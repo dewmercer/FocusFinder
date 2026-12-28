@@ -47,7 +47,7 @@ Success: click a star, it goes to the center and the gears are left engaged in t
 
 ## What the user sees
 
-One window: the picture on the left; on the right the connections, exposure and gain, Focus, Calibrate, the finish directions and Stop. Below the picture are switches for the reticle and the flips. One line says what the app is doing or what went wrong, in plain words.
+One window: the picture on the left; on the right the connections, exposure and gain, Focus, Calibrate, the finish directions and Stop. Below the picture are the zoom (1, 2, 4 or 8 times, around the center) and switches for the reticle and the flips. One line says what the app is doing or what went wrong, in plain words.
 
 - Moving buttons are off until they can work, and the line says why ("Calibrate first").
 - Finish directions are the hand control's arrows. Flipping the picture changes only the picture.

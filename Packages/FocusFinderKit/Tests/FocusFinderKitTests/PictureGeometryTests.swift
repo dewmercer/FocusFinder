@@ -47,6 +47,21 @@ import Testing
         #expect((center - Vector2(x: 350, y: 250)).length < 1e-9)
     }
 
+    /// Zooming enlarges the picture around its center, and clicks still hit the star that is shown there.
+    @Test(arguments: [1.0, 2, 4, 8]) func zooms(zoom: Double) throws {
+        let geometry = PictureGeometry(
+            picture: picture, view: Vector2(x: 960, y: 740), flipsHorizontally: true, flipsVertically: false,
+            zoom: zoom)
+        #expect(geometry.scale == 0.5 * zoom)
+        let center = geometry.viewPoint(of: Vector2(x: 959.5, y: 539.5))
+        #expect((center - Vector2(x: 480, y: 370)).length < 1e-9)
+        // Mirrored: a star 40 pixels to the right of the center is shown to the left of it.
+        let star = Vector2(x: 999.5, y: 549.5)
+        let shown = geometry.viewPoint(of: star)
+        #expect((shown - Vector2(x: 480 - 20 * zoom, y: 370 + 5 * zoom)).length < 1e-9)
+        #expect((try #require(geometry.picturePoint(at: shown)) - star).length < 1e-6)
+    }
+
     /// A click beside the picture hits nothing, and neither does one in a window without size.
     @Test func ignoresClicksOutside() {
         let geometry = PictureGeometry(

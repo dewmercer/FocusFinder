@@ -6,7 +6,7 @@
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
 
-/// Fits a picture into a view, mirrored if wanted, and converts between places in both.
+/// Fits a picture into a view, mirrored and enlarged if wanted, and converts between places in both.
 ///
 /// A place in the picture is given in pixels, with (0, 0) in the middle of the top left pixel.
 public struct PictureGeometry: Sendable, Equatable {
@@ -18,6 +18,8 @@ public struct PictureGeometry: Sendable, Equatable {
     public let flipsHorizontally: Bool
     /// Whether the picture is shown upside down.
     public let flipsVertically: Bool
+    /// How many times larger the picture is shown than it would fit into the view, around its center.
+    public let zoom: Double
 
     /// A picture in a view.
     /// - Parameters:
@@ -25,17 +27,21 @@ public struct PictureGeometry: Sendable, Equatable {
     ///   - view: The view's size in points. Valid range: 0 or more.
     ///   - flipsHorizontally: Whether the picture is shown mirrored left to right.
     ///   - flipsVertically: Whether the picture is shown upside down.
-    public init(picture: Vector2, view: Vector2, flipsHorizontally: Bool, flipsVertically: Bool) {
+    ///   - zoom: How many times larger it is shown than it would fit into the view. Valid range: 1 or more.
+    public init(
+        picture: Vector2, view: Vector2, flipsHorizontally: Bool, flipsVertically: Bool, zoom: Double = 1
+    ) {
         self.picture = picture
         self.view = view
         self.flipsHorizontally = flipsHorizontally
         self.flipsVertically = flipsVertically
+        self.zoom = zoom
     }
 
     /// How many points a pixel is wide; 0 when the view has no size.
-    public var scale: Double { min(view.x / picture.x, view.y / picture.y) }
+    public var scale: Double { min(view.x / picture.x, view.y / picture.y) * zoom }
 
-    /// The top left corner of the shown picture in the view.
+    /// The top left corner of the shown picture in the view; outside of the view when the zoom makes it larger.
     public var origin: Vector2 { (view - picture * scale) * 0.5 }
 
     /// Where a place in the picture is shown.

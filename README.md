@@ -29,6 +29,8 @@ You need macOS 15 or later. Connect the ZWO camera to the Mac by USB, and the Ne
 
 **Auto exposure** sets the exposure time so that the chosen star, or else the brightest one, is bright but not overexposed. It holds still while the mount moves. The gain stays yours: the app says when it should be higher or lower. Switch it off to set the exposure time yourself.
 
+**Zoom** shows the middle of the picture 2, 4 or 8 times larger, for example to judge the focus of a centered star. Clicking on stars works as usual.
+
 **STOP** (Esc) stops all motors. After centering was stopped, the button changes to **START**, which goes on with the same star; Esc still stops. If the app ever says that the telescope may still be moving, use the hand control or switch off the telescope.
 
 To try the app without a telescope, choose Telescope › Use Simulated Telescope.

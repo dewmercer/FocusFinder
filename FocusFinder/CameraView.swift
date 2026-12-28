@@ -17,6 +17,8 @@ struct CameraView: View {
 
     /// The session that the picture comes from.
     let session: TelescopeSession
+    /// How many times larger the picture is shown, around its center. Valid range: 1 or more.
+    let zoom: Double
     /// The latest picture, ready to be drawn.
     @State private var image: CGImage?
 
@@ -55,12 +57,12 @@ struct CameraView: View {
         let geometry = PictureGeometry(
             picture: Vector2(x: Double(image.width), y: Double(image.height)),
             view: Vector2(x: size.width, y: size.height), flipsHorizontally: session.settings.flipsHorizontally,
-            flipsVertically: session.settings.flipsVertically)
+            flipsVertically: session.settings.flipsVertically, zoom: zoom)
         return ZStack {
             Image(decorative: image, scale: 1)
                 .resizable()
                 .scaledToFit()
-                .scaleEffect(x: geometry.flipsHorizontally ? -1 : 1, y: geometry.flipsVertically ? -1 : 1)
+                .scaleEffect(x: geometry.flipsHorizontally ? -zoom : zoom, y: geometry.flipsVertically ? -zoom : zoom)
             Canvas { context, _ in
                 if session.settings.showsReticle { drawReticle(context, geometry) }
                 drawMark(context, geometry)
