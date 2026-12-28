@@ -55,6 +55,9 @@ public actor HandControl {
     /// The longest time that the hand control takes to answer, in seconds, by Celestron's description.
     private static let timeout = 3.5
 
+    /// The positions that can be sent to the focus motor.
+    private static let focuserPositions = 0...0xFFFFFF
+
     /// The line to the hand control.
     private let transport: any SerialTransport
 
@@ -109,12 +112,12 @@ public actor HandControl {
     /// - Throws: `HandControlError` when it doesn't answer.
     public func focuserPosition() async throws -> Int { Self.number(try await send(.focuserPosition)[...]) }
 
-    /// Sends the focus motor to a position, or to the nearest limit when that is beyond its limits.
+    /// Sends the focus motor to a position, or to the nearest limit when that is beyond its limits. Without
+    /// calibration it has none: then the caller has to see to it that the motor doesn't go too far.
     /// - Parameter position: The position.
-    /// - Throws: `HandControlError.focuserNotCalibrated` when it has no limits, or another `HandControlError` when
-    ///   it doesn't answer.
+    /// - Throws: `HandControlError` when it doesn't answer.
     public func moveFocuser(to position: Int) async throws {
-        guard let limits = try await focuserLimits() else { throw HandControlError.focuserNotCalibrated }
+        let limits = try await focuserLimits() ?? Self.focuserPositions
         let target = min(max(position, limits.lowerBound), limits.upperBound)
         _ = try await send(.moveFocuser(to: target))
     }

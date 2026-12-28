@@ -86,8 +86,9 @@ struct SimulatedTransport: SerialTransport {
         case 0xFE: return [7, 15, 0, 1]
         case 0x01: return Self.bytes(Int(telescope.focusMotor.rounded()), count: 3)
         case 0x02:
-            // Without calibration a real motor doesn't move either.
-            if limits != nil { telescope.moveFocus(to: command[4...6].reduce(0) { $0 * 256 + Double($1) }) }
+            if limits != nil || !telescope.setup.focus.refusesUncalibrated {
+                telescope.moveFocus(to: command[4...6].reduce(0) { $0 * 256 + Double($1) })
+            }
             return []
         case 0x13: return [telescope.focusHasArrived ? 0xFF : 0x00]
         case 0x24 where command[4] == 0:

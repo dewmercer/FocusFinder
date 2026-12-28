@@ -36,7 +36,7 @@ public enum HandControlError: LocalizedError, Equatable, Sendable {
     case badReply
     /// The cable was pulled or the connection closed.
     case disconnected
-    /// The focus motor doesn't know how far it may turn.
+    /// The focus motor doesn't move, and it hasn't been calibrated.
     case focuserNotCalibrated
 
     /// What happened and what to do about it, for the user.
@@ -51,7 +51,8 @@ public enum HandControlError: LocalizedError, Equatable, Sendable {
             "The hand control's answer makes no sense. Unplug its USB cable, plug it in again and reconnect."
         case .disconnected: "The hand control was disconnected."
         case .focuserNotCalibrated:
-            "The focus motor isn't calibrated. On the hand control choose Menu, Focuser, Calibration, then try again."
+            "The focus motor doesn't move without calibration. On the hand control choose Menu, Focuser, Calibration, "
+                + "then try again."
         }
     }
 }

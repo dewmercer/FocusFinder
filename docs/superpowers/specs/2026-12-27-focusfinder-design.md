@@ -35,7 +35,7 @@ Success: click a star, it goes to the center and the gears are left engaged in t
 - Hand control: 9600 baud, 8N1, one command at a time. A reply ends in `#` and can take 3.5 s.
 - Motor commands go through the pass-through command: `0x50, 1 + payload length, device, command, 3 payload bytes, reply length`. Devices: azimuth `0x10`, altitude `0x11`, focuser `0x12`. Commands: position `0x01`, go to `0x02`, move done `0x13`, move `0x24` / `0x25` with a rate from 0 (stop) to 9, focuser limits `0x2C`, version `0xFE`. Source: INDI's `celestrondriver.cpp`, read on 2026-12-27.
 - The hand control's USB chip is a Prolific PL2303; macOS may need Prolific's app for it.
-- The focuser refuses to move until calibrated, which shows as limits of 0.
+- A focuser that isn't calibrated shows limits of 0. It may refuse to move; the app tries it all the same.
 - A blurred star looks the same on both sides of focus, so direction can only be learned by moving.
 - The mount may not be tracking during alignment, so stars can drift about 15 arcseconds a second. At 2000 mm that is some 75 camera pixels a second on a 2 µm sensor. Measurements and moves have to allow for it.
 
@@ -59,7 +59,7 @@ One window: the picture on the left; on the right the connections, exposure and 
 
 **Center.** It works out how far each axis must go, allowing for drift and for backlash when an axis reverses. An axis that must go against its finish direction goes past the target and comes back. It repeats until the star is within tolerance *and* each axis last moved in its finish direction. It gives up with a message if the star is lost or the error stops shrinking.
 
-**Focus with a motor.** Steps in the direction that shrinks the star until it has clearly grown again, takes finer steps across the smallest point, fits a curve, and goes to its minimum, always arriving from the same side. Stays within the focuser's limits.
+**Focus with a motor.** Steps in the direction that shrinks the star until it has clearly grown again, takes finer steps across the smallest point, fits a curve, and goes to its minimum, always arriving from the same side. Stays within the focuser's limits, or within 6000 steps of where it was when the focuser isn't calibrated.
 
 **Focus by hand.** Asks for a quarter turn clockwise and a click on Done. From the change it works out the direction and the distance, then updates as the user turns. It says "in focus" only once the star has been seen to pass its smallest size and return to it. It remembers the size change per turn.
 

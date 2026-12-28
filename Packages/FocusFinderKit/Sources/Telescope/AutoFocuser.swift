@@ -22,6 +22,9 @@ public struct AutoFocuser: Sendable {
     private static let probeRoom = 200
     /// How far to go at most to see such a change.
     private static let longestProbe = 6000
+    /// How far to go at most in each direction with a motor that isn't calibrated: its limits aren't known, and it
+    /// must not run far into the end of its way.
+    private static let uncalibratedRange = 6000
     /// The number of coarse steps from the start to the focus.
     private static let coarseSteps = 6.0
     /// The smallest and the largest step close to the focus.
@@ -70,9 +73,40 @@ public struct AutoFocuser: Sendable {
     /// - Throws: `TelescopeError` when the focus isn't found or the star is lost, `HandControlError`, `CameraError`,
     ///   or `CancellationError`.
     public func run(progress: @Sendable (String) async -> Void) async throws -> Double {
-        guard let limits = try await handControl.focuser()?.limits else { throw HandControlError.focuserNotCalibrated }
+        let known = try await handControl.focuser()?.limits
         let start = try await handControl.focuserPosition()
+        if let known { return try await search(from: start, limits: known, progress: progress) }
+        try await checkUncalibrated(at: start)
+        let nearby = max(start - Self.uncalibratedRange, 0)...(start + Self.uncalibratedRange)
+        do {
+            return try await search(from: start, limits: nearby, progress: progress)
+        } catch TelescopeError.focusBeyondLimits {
+            throw TelescopeError.focusTooFar
+        }
+    }
 
+    /// Moves a motor that isn't calibrated a little, to see whether it moves at all.
+    /// - Parameter start: Where it is.
+    /// - Throws: `HandControlError.focuserNotCalibrated` when it stands still, and as `move`.
+    private func checkUncalibrated(at start: Int) async throws {
+        do {
+            try await move(to: start >= Self.runUp ? start - Self.runUp : start + Self.runUp)
+        } catch TelescopeError.focuserStuck {
+            // Whether it moved at all is seen below.
+        }
+        if try await handControl.focuserPosition() == start { throw HandControlError.focuserNotCalibrated }
+    }
+
+    /// Finds the sharpest focus within limits.
+    /// - Parameters:
+    ///   - start: Where the motor is.
+    ///   - limits: How far it may go.
+    ///   - progress: Gets a line for the user whenever something new begins.
+    /// - Returns: The star's size at the end.
+    /// - Throws: As `run`.
+    private func search(
+        from start: Int, limits: ClosedRange<Int>, progress: @Sendable (String) async -> Void
+    ) async throws -> Double {
         await progress("Looking for the focus…")
         var samples = try await probe(from: start, limits: limits)
         var step = Self.step(for: samples)

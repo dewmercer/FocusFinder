@@ -39,6 +39,8 @@ public final class SimulatedTelescope: Sendable {
         public var best: Double
         /// How far the motor may go, or nil when it hasn't been calibrated.
         public var limits: ClosedRange<Int>?
+        /// Whether the motor refuses to move when it hasn't been calibrated.
+        public var refusesUncalibrated = false
         /// Whether there is a focus motor; without one only the knob moves the focus.
         public var hasMotor: Bool
         /// How far the motor turns after a change of direction before the focus follows.

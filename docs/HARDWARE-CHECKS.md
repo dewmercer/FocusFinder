@@ -13,7 +13,7 @@ swift run --package-path Packages/FocusFinderKit hand-control-check
 ```
 
 - [ ] It lists the port as "likely a hand control" and prints the versions of the hand control and both motors.
-- [ ] With a focus motor: it prints its position and limits. "None, not calibrated" means that Menu › Focuser › Calibration on the hand control comes first.
+- [ ] With a focus motor: it prints its position and limits. With "none, not calibrated", does the motor move all the same when the app focuses? If the app says that it doesn't, Menu › Focuser › Calibration on the hand control comes first.
 
 Then the same with `--move`, which asks before it turns the telescope right by about half an arcminute:
 

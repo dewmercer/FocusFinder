@@ -92,9 +92,27 @@ import Testing
         #expect(!test.telescope.isMoving)
     }
 
-    /// Without calibration by the hand control, the motor isn't moved.
-    @Test func needsCalibratedFocuser() async throws {
-        let test = try await telescope(.init(limits: nil))
+    /// The focus is found also when the motor hasn't been calibrated, even close to its lowest position.
+    @Test(arguments: [(19800.0, 20000.0), (20200, 20000), (150, 500)])
+    func focusesWithoutCalibration(position: Double, best: Double) async throws {
+        let test = try await telescope(.init(position: position, best: best, limits: nil))
+        _ = try await focus(test)
+        #expect(abs(test.telescope.defocus) < 8 && !test.telescope.isMoving)
+    }
+
+    /// Without calibration nobody knows where the motor's way ends, so it doesn't go far from where it was.
+    @Test func staysNearbyWithoutCalibration() async throws {
+        let test = try await telescope(.init(position: 20000, best: 12500, limits: nil, blurPerStep: 0.004))
+        await #expect(throws: TelescopeError.focusTooFar) { _ = try await focus(test) }
+        let position = try await test.control.focuserPosition()
+        #expect((14000...26000).contains(position) && !test.telescope.isMoving)
+    }
+
+    /// Should the motor refuse to move without calibration, the user is told so.
+    @Test func reportsRefusalWithoutCalibration() async throws {
+        var refusing = SimulatedTelescope.Focus(limits: nil)
+        refusing.refusesUncalibrated = true
+        let test = try await telescope(refusing)
         await #expect(throws: HandControlError.focuserNotCalibrated) { _ = try await focus(test) }
     }
 

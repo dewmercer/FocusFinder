@@ -120,15 +120,15 @@ private let focuserAnswers: [[UInt8]: [UInt8]] = [
         #expect(transport.commands.last == [0x50, 4, 0x12, 0x02, 0, 0x9C, 0x40, 0])
     }
 
-    /// A focuser with limits of 0 has not been calibrated and must not move.
-    @Test func refusesUncalibratedFocuser() async throws {
+    /// A focuser with limits of 0 has not been calibrated. It is sent to its target all the same.
+    @Test func drivesUncalibratedFocuser() async throws {
         var answers = focuserAnswers
         answers[[0x50, 1, 0x12, 0x2C, 0, 0, 0, 8]] = [0, 0, 0, 0, 0, 0, 0, 0]
         let transport = ScriptedTransport(answers)
         let control = HandControl(transport: transport)
         #expect(try await control.focuser() == FocuserInfo(position: 20000, limits: nil))
-        await #expect(throws: HandControlError.focuserNotCalibrated) { try await control.moveFocuser(to: 21000) }
-        #expect(!transport.commands.contains { $0[3] == 0x02 })
+        try await control.moveFocuser(to: 0x2345)
+        #expect(transport.commands.last == [0x50, 4, 0x12, 0x02, 0, 0x23, 0x45, 0])
     }
 
     /// A mount without a focuser has none, and that isn't an error.
