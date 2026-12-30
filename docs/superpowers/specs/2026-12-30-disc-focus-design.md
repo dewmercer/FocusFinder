@@ -30,7 +30,7 @@ Read as 2032 / 1.6 = 1270 mm (f/6.25). The ASI678MC has 3840 × 2160 pixels of 2
 - A circle is fitted to the part of the outer rim that is in the picture, so that the night side of the Moon and a cut-off part don't mislead it.
 - The rim is divided into sectors. In each, the brightness is averaged along the rim, and the edge width is **the disc's brightness divided by the steepest fall at the rim**.
 - Dim sectors are left out, which removes the Moon's night side. Of the others, a low one (the 25th percentile) counts, because the day/night line only ever makes an edge look wider.
-- The rim is refused when neighboring sectors don't line up: their steepest places, measured from the circle, then jump. This tells the rim from the day/night line and from dark plains on the Moon.
+- The rim is refused when neighboring sectors don't line up: the places where they fall to half their brightness, measured from the circle, then jump. This tells the rim from the day/night line and from dark plains on the Moon.
 - As a ratio, the width doesn't depend on the exposure, unless the disc is overexposed. Overexposed pictures are not measured.
 - Half of the width takes the place of the star's half-flux radius in `AutoFocuser`, `FocusCurve` and `KnobGuide`, as the star's width is twice its radius too.
 
@@ -47,7 +47,8 @@ A throwaway simulation drew what the app would get: the Moon from NASA's map of 
 
 - The final search of `AutoFocuser` (15 positions, 5 pictures each) was imitated 8 times, 3 of them in poor air (4″). It ended at most 1 step from the true focus, and no picture went unmeasured.
 - Without the rule about sectors that don't line up, the day/night line alone was accepted, and sometimes the inside of the full Moon. The typical jump (75th percentile) was at most 22 pixels on real rims and at least 49 on false ones, so a limit of about 35 separates them. It was found afterwards on these same scenes, and not in poor air.
-- Not tried: drift, clouds, the coarse search from far away, and the real telescope.
+- **Found while building:** the steepest place is no good for that rule. Far out of focus the telescope's ring makes two of them, and a real rim is refused. Where the brightness falls to half, the jump was at most 4.5 pixels on 60 pictures of real rims, up to 1000 steps from focus and in poor air too, and at least 7.5 on nearly all false ones. The limit is 6 pixels. The rest was noise in the empty sky, so a sector also has to have a quarter of the brightest place's light. The app's own code then measured all 60 and refused all 36 false ones.
+- Not tried in these pictures: drift, clouds, the coarse search from far away, and the real telescope. The simulated telescope covers drift and the coarse search.
 
 ### Tried first, with a whole disc
 

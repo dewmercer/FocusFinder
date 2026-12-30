@@ -16,7 +16,7 @@
 - The motor is moved only through `AutoFocuser`, whose limits and confirmed stops stay as they are.
 - Half of the edge's width takes the place of the half-flux radius.
 - No warning about solar filters.
-- 10% of the rim is enough. Neighboring sectors whose steepest places jump by more than 35 pixels in a picture 1080 pixels high (75th percentile) are refused; the limit scales with the picture's shorter side.
+- 10% of the rim is enough. Neighboring sectors whose half-brightness places jump by more than 6 pixels (75th percentile) are refused. (Changed while building; the spec says why.)
 - Headers, `///` comments, SwiftLint and commit subjects as in CLAUDE.md.
 
 ## Review Focus
@@ -43,8 +43,8 @@ SimulatedTelescope.Setup.disc: SkyDisc?   // nil unless set
 ```
 The brightness is that of the brightest pixels at the usual exposure. The rim's profile is blurred with the line spread of the same ring as the stars. The half Moon's sunlit side is on the right, and its day/night line is uneven.
 
-- [ ] Test `drawsDisc`: inside is bright, outside is sky, and the fall at the rim takes more pixels out of focus.
-- [ ] Test fails to compile; implement; test passes; commit "Add a disc to the simulated telescope".
+- [x] Test `drawsDisc`: inside is bright, outside is sky, and the fall at the rim takes more pixels out of focus.
+- [x] Test fails to compile; implement; test passes; commit "Add a disc to the simulated telescope".
 
 ### Task 2: Finding and measuring the rim
 
@@ -62,8 +62,8 @@ public enum DiscDetector { static func look(at image: GrayImage) -> (disc: Disc?
 ```
 Steps: means of 4 × 4 cells; sky is their 0.5th percentile; cells above 25% of the brightest are the disc; a circle through the border by random triples with a fixed seed, then least squares; sectors of about 50 pixels; in each the mean profile across the rim, its width being the top divided by the steepest fall; the 25th percentile of the sectors brighter than 40% of the brightest one. When a circle is refused, its border is left out and the next best is tried, three times at most.
 
-- [ ] Tests: `findsRim` (all four surfaces, whole and cut off: center direction and radius within 5%), `widensOutOfFocus` (width grows with each of 0, 5, 10, 20, 40 pixels of blur), `ignoresExposure` (half the light changes the width by less than 5%), `refusesPicturesWithoutRim` (day/night line alone, picture filled by the disc, empty sky, a single star).
-- [ ] Tests fail; implement; tests pass; check also against the simulated pictures of the design study; commit "Find and measure the rim of a disc".
+- [x] Tests: `findsRim` (all four surfaces, whole and cut off: center direction and radius within 5%), `widensOutOfFocus` (width grows with each of 0, 5, 10, 20, 40 pixels of blur), `ignoresExposure` (half the light changes the width by less than 5%), `refusesPicturesWithoutRim` (day/night line alone, picture filled by the disc, empty sky, a single star).
+- [x] Tests fail; implement; tests pass; check also against the simulated pictures of the design study; commit "Find and measure the rim of a disc".
 
 ### Task 3: Focusing on a disc
 
@@ -72,13 +72,13 @@ Steps: means of 4 × 4 cells; sky is their 0.5th percentile; cells above 25% of 
 **Interfaces — Produces:**
 ```swift
 public protocol SizeSource: Sendable { func size(frames count: Int) async throws -> Double }
-public actor DiscWatcher: SizeSource { init(frames: any FrameSource, clock: any TelescopeClock) }
+public struct DiscWatcher: SizeSource { init(frames: any FrameSource, clock: any TelescopeClock) }
 AutoFocuser.init(handControl: HandControl, watcher: any SizeSource, clock: any TelescopeClock)
 TelescopeError.discLost, .discOverexposed
 ```
 
-- [ ] Tests: `findsBestFocus` (each surface, from both sides, with and without drift: within 10 steps at 0.24 pixels of blur per step), `reportsLostDisc` (drifts out; motor stands still), `reportsOverexposedDisc`.
-- [ ] Tests fail; implement; all tests pass; commit "Focus on discs with the motor".
+- [x] Tests: `findsBestFocus` (each surface, from both sides, with and without drift: within 10 steps at 0.24 pixels of blur per step), `reportsLostDisc` (drifts out; motor stands still), `reportsOverexposedDisc`.
+- [x] Tests fail; implement; all tests pass; commit "Focus on discs with the motor".
 
 ### Task 4: The session's target
 
@@ -92,15 +92,15 @@ TelescopeSession.use(_ target: FocusTarget)      // ignored unless idle; forgets
 TelescopeSession.chosenDisc: Disc?; .width: Double?; .hasTarget: Bool
 ```
 
-- [ ] Tests: `choosesDisc`, `reportsMissingEdge`, `focusesOnDisc`, `guidesHandOnDisc`, `setsExposureForPlanet`, `switchesTarget` (forgets, remembered in the next session, ignored while focusing), `readsSettingsWithoutTarget`.
-- [ ] Tests fail; implement; all tests pass; commit "Let the session work with a disc".
+- [x] Tests: `choosesDisc`, `reportsMissingEdge`, `focusesOnDisc`, `guidesHandOnDisc`, `setsExposureForPlanet`, `switchesTarget` (forgets, remembered in the next session, ignored while focusing), `readsSettingsWithoutTarget`.
+- [x] Tests fail; implement; all tests pass; commit "Let the session work with a disc".
 
 ### Task 5: The app and the documents
 
 **Files:** Modify `ControlPanel.swift`, `CameraView.swift`, `AppModel.swift`, `FocusFinderApp.swift`, `README.md`, `docs/HARDWARE-CHECKS.md`, `CLAUDE.md`
 
-- [ ] A segmented Star / Disc picker at the top of the Focus section, off unless idle; labels "Star size" or "Edge width".
-- [ ] A green line along `Disc.rim`; the width in the corner from `session.width`.
-- [ ] Telescope menu › Simulated Sky: Stars, Half Moon, Sun, Planet.
-- [ ] Documents: how to use Disc mode, what to check on the telescope after the checks with a star.
-- [ ] SwiftLint and `check-repo.py` pass; commit "Add the Star and Disc switch".
+- [x] A segmented Star / Disc picker at the top of the Focus section, off unless idle; labels "Star size" or "Edge width".
+- [x] A green line along `Disc.rim`; the width in the corner from `session.width`.
+- [x] Telescope menu › Simulated Sky: Stars, Half Moon, Sun, Planet.
+- [x] Documents: how to use Disc mode, what to check on the telescope after the checks with a star.
+- [x] SwiftLint and `check-repo.py` pass; commit "Add the Star and Disc switch".
