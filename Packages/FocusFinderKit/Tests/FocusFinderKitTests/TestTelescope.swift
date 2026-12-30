@@ -89,3 +89,19 @@ final class CancellingClock: TelescopeClock {
         try await clock.sleep(seconds)
     }
 }
+
+/// Real time that runs faster, since camera and motor work at the same time here.
+struct FastClock: TelescopeClock {
+    /// How many times faster it runs.
+    private static let factor = 4.0
+    /// The real clock.
+    private let clock = SystemClock()
+
+    /// The time in fast seconds.
+    var now: Double { clock.now * Self.factor }
+
+    /// Waits.
+    /// - Parameter seconds: How long, in fast seconds.
+    /// - Throws: `CancellationError` when the task is cancelled.
+    func sleep(_ seconds: Double) async throws { try await clock.sleep(seconds / Self.factor) }
+}

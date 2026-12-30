@@ -7,7 +7,8 @@ Helps to focus Celestron SCTs.
 * Connects to a ZWO camera over USB and shows its picture.
 * Connects to the Celestron NexStar+ hand control over USB, to reach the telescope's focus motor.
 * Click a star: the app shows how many pixels wide it is, and keeps the number up to date.
-* Focuses on that star with the focus motor. The number changes along with the focus.
+* For the Moon, the Sun and planets: shows how wide the edge is instead, also when only a part of the disc is in the picture.
+* Focuses on that star or edge with the focus motor. The number changes along with the focus.
 * If there is no focus motor, it tells which way and how much to turn the focus knob.
 * Shows a reticle, zooms 1, 2, 4 or 8 times, and flips the picture.
 
@@ -27,13 +28,23 @@ You need macOS 15 or later. Connect the ZWO camera to the Mac by USB, and the Ne
 
 Without a motor the button is called **Focus by Hand**: the app asks for a small trial turn of the knob and then says which way and how far to turn.
 
-**Auto exposure** sets the exposure time so that the chosen star, or else the brightest one, is bright but not overexposed. The gain stays yours: the app says when it should be higher or lower. Switch it off to set the exposure time yourself.
+### The Moon, the Sun and planets
+
+Choose **Disc** in the Focus section, bring the bright edge into the picture, and click on the disc. A green line marks the edge that is measured. Its width appears in the picture's corner: how many pixels the brightness takes to fall from the disc to the sky. The smaller, the sharper. Focusing works as with a star.
+
+* The whole disc needn't be in the picture: a tenth of its edge is enough, with dark sky beside it.
+* The line between day and night on the Moon is not an edge. If the app finds no bright edge, move the telescope to the Moon's sunlit side.
+* For Saturn, and for planets smaller than about 30 pixels, use a star nearby.
+
+### Exposure, zoom and Stop
+
+**Auto exposure** sets the exposure time so that the chosen star, or else the brightest one, or the disc is bright but not overexposed. The gain stays yours: the app says when it should be higher or lower. Switch it off to set the exposure time yourself.
 
 **Zoom** shows the middle of the picture 2, 4 or 8 times larger, for example to judge the focus of a star near the center. Clicking on stars works as usual.
 
 **STOP** (Esc) stops the focus motor. If the app ever says that the motor may still be moving, use the hand control or switch off the telescope.
 
-To try the app without a telescope, choose Telescope › Use Simulated Telescope.
+To try the app without a telescope, choose Telescope › Use Simulated Telescope. Telescope › Simulated Sky changes what it points at.
 
 ## Building
 

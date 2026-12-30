@@ -42,6 +42,17 @@ import Telescope
                     }
                 )
                 .disabled(delegate.model.isSwitching)
+                Picker(
+                    "Simulated Sky",
+                    selection: Binding {
+                        delegate.model.sky
+                    } set: { sky in
+                        Task { await delegate.model.show(sky) }
+                    }
+                ) {
+                    ForEach(SimulatedSky.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .disabled(delegate.model.isSwitching || delegate.model.simulation == nil)
             }
         }
         Window("About FocusFinder", id: Self.aboutWindow) { AboutView() }

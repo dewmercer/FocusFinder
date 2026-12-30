@@ -126,10 +126,21 @@ struct ControlPanel: View {
     /// Focusing, with the motor or by hand.
     private var focus: some View {
         Section("Focus") {
-            LabeledContent("Star size") {
-                Text(session.starWidth.map { TelescopeSession.text(pixels: $0) } ?? "Click a star").monospacedDigit()
+            Picker("Focus on", selection: Binding(get: { session.settings.target }, set: { session.use($0) })) {
+                Text("Star").tag(FocusTarget.star)
+                Text("Disc").tag(FocusTarget.disc)
             }
-            .help("How many pixels wide the circle with half of the star's light is. The smaller, the sharper.")
+            .pickerStyle(.segmented)
+            .disabled(!isIdle)
+            .help("Disc is for the Moon, the Sun and planets")
+            LabeledContent(isStar ? "Star size" : "Edge width") {
+                Text(session.width.map { TelescopeSession.text(pixels: $0) } ?? missingWidth).monospacedDigit()
+            }
+            .help(
+                isStar
+                    ? "How many pixels wide the circle with half of the star's light is. The smaller, the sharper."
+                    : "How many pixels the brightness takes to fall from the disc to the sky. The smaller, the sharper."
+            )
             if session.activity == .guiding {
                 Button("Done") { session.trialDone() }
                     .disabled(!isTrial)
@@ -137,10 +148,19 @@ struct ControlPanel: View {
                 Button("Finish") { session.stop() }
             } else {
                 Button(session.usesMotor ? "Focus with Motor" : "Focus by Hand") { session.focus() }
-                    .disabled(!isIdle || !session.camera.isConnected || session.chosenStar == nil)
-                    .help("Click a star first")
+                    .disabled(!isIdle || !session.camera.isConnected || !session.hasTarget)
+                    .help(isStar ? "Click a star first" : "Click the Moon, the Sun or a planet first")
             }
         }
+    }
+
+    /// Whether stars are focused on, not discs.
+    private var isStar: Bool { session.settings.target == .star }
+
+    /// What is shown while there is no width.
+    private var missingWidth: String {
+        if isStar { return "Click a star" }
+        return session.hasTarget ? "Overexposed" : "Click the disc"
     }
 
     /// Whether the app is waiting for the user to make a trial turn.

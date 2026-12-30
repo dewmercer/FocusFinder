@@ -48,6 +48,10 @@ public enum Activity: Sendable, Equatable {
     public private(set) var stars: [Star] = []
     /// The star that is being worked with, or nil.
     public private(set) var chosenStar: Star?
+    /// The disc in the latest picture, or nil when no bright rim is in it or stars are focused on.
+    public private(set) var disc: Disc?
+    /// The disc that is being worked with, or nil.
+    public private(set) var chosenDisc: Disc?
     /// The camera's state.
     public private(set) var camera = Connection.disconnected
     /// The hand control's state.
@@ -79,6 +83,10 @@ public enum Activity: Sendable, Equatable {
     private var motorMayBeMoving = false
     /// Watches the star while the camera is connected.
     private var watcher: StarWatcher?
+    /// Measures the disc while the camera is connected.
+    private var discWatcher: DiscWatcher?
+    /// How bright the brightest place of the latest picture is, when a disc is focused on. Valid range: 0 to 1.
+    private var brightest = 0.0
     /// Where the watcher last saw the star when a picture was shown, in pixels; nil before it did.
     private var lastWatched: Vector2?
     /// Reads the camera.
@@ -91,12 +99,22 @@ public enum Activity: Sendable, Equatable {
     private var guide: KnobGuide?
     /// Chooses the exposure time.
     private var autoExposure = AutoExposure()
-    /// How many pictures in a row were without the chosen star.
+    /// How many pictures in a row were without the chosen star or disc.
     private var misses = 0
 
     /// How many pixels wide the chosen star is in the latest picture, or nil without one. The smaller, the better the
     /// focus.
     public var starWidth: Double? { chosenStar?.width }
+    /// How many pixels wide the chosen star or the chosen disc's edge is in the latest picture, or nil without one or when
+    /// the disc is overexposed. The smaller, the better the focus.
+    public var width: Double? {
+        switch settings.target {
+        case .star: starWidth
+        case .disc: chosenDisc.flatMap { $0.isSaturated ? nil : $0.edgeWidth }
+        }
+    }
+    /// Whether a star or a disc has been chosen to focus on.
+    public var hasTarget: Bool { settings.target == .star ? chosenStar != nil : chosenDisc != nil }
     /// The shorter side of the picture in pixels; 0 before the first picture.
     private var shorterSide: Double { frame.map { Double(min($0.image.width, $0.image.height)) } ?? 0 }
 
@@ -157,6 +175,7 @@ public enum Activity: Sendable, Equatable {
             cameraInfo = info
             let hub = FrameHub()
             watcher = StarWatcher(frames: hub, clock: clock)
+            discWatcher = DiscWatcher(frames: hub, clock: clock)
             cameraLoop = Task { await read(device, hub: hub, info: info) }
             camera = .connected(info.name)
             return []
@@ -213,9 +232,19 @@ public enum Activity: Sendable, Equatable {
                 }
                 let frame = try await device.nextFrame()
                 await hub.publish(frame)
-                let stars = await Self.stars(in: frame.image)
-                try Task.checkCancellation()
-                await show(frame, stars)
+                switch settings.target {
+                case .star:
+                    let stars = await Self.stars(in: frame.image)
+                    try Task.checkCancellation()
+                    // The user may have switched in the meantime.
+                    guard settings.target == .star else { continue }
+                    await show(frame, stars)
+                case .disc:
+                    let look = await Self.look(at: frame.image)
+                    try Task.checkCancellation()
+                    guard settings.target == .disc else { continue }
+                    show(frame, look.disc, brightest: look.brightest)
+                }
                 adjustExposure(after: frame, info: info)
             }
         } catch {
@@ -223,6 +252,7 @@ public enum Activity: Sendable, Equatable {
             await device.close()
             camera = .disconnected
             watcher = nil
+            discWatcher = nil
             if !(error is CancellationError) { message = error.localizedDescription }
         }
     }
@@ -232,6 +262,32 @@ public enum Activity: Sendable, Equatable {
     /// - Returns: The stars, the brightest first.
     @concurrent nonisolated private static func stars(in image: GrayImage) async -> [Star] {
         StarDetector.stars(in: image)
+    }
+
+    /// Looks for a disc without holding up the window.
+    /// - Parameter image: The picture.
+    /// - Returns: The disc, or nil without one, and the brightness of the brightest place.
+    @concurrent nonisolated private static func look(at image: GrayImage) async -> (disc: Disc?, brightest: Double) {
+        DiscDetector.look(at: image)
+    }
+
+    /// Shows a picture and keeps the mark on the chosen disc.
+    /// - Parameters:
+    ///   - frame: The picture.
+    ///   - disc: The disc in it, or nil.
+    ///   - brightest: The brightness of its brightest place. Valid range: 0 to 1.
+    private func show(_ frame: Frame, _ disc: Disc?, brightest: Double) {
+        self.frame = frame
+        self.disc = disc
+        self.brightest = brightest
+        guard chosenDisc != nil || activity != .idle else { return }
+        if let disc {
+            chosenDisc = disc
+            misses = 0
+        } else {
+            misses += 1
+            if misses > Self.allowedMisses { chosenDisc = nil }
+        }
     }
 
     /// Shows a picture and keeps the mark on the chosen star.
@@ -267,18 +323,17 @@ public enum Activity: Sendable, Equatable {
             exposureLimit = nil
             return
         }
-        var star = chosenStar
-        switch activity {
-        case .focusing, .guiding:
-            // Without the star there is nothing to go by.
-            guard star != nil, misses == 0 else { return }
-        case .idle:
-            guard misses == 0 || star == nil else { return }
-            star = star ?? stars.first { !$0.touchesEdge } ?? stars.first
+        // Without the chosen star or disc there is nothing to go by.
+        guard misses == 0 && hasTarget || activity == .idle && !hasTarget else { return }
+        let peak: Double?
+        switch settings.target {
+        case .star: peak = (chosenStar ?? stars.first { !$0.touchesEdge } ?? stars.first)?.peak
+        // Also without a rim in the picture: the disc may be too dim or too bright to be found.
+        case .disc: peak = brightest
         }
         let range = AutoExposure.range.clamped(to: info.exposureRange)
         let sky = AutoExposure.sky(of: frame.image)
-        if let seconds = autoExposure.seconds(after: frame.exposure, star: star?.peak, sky: sky, range: range) {
+        if let seconds = autoExposure.seconds(after: frame.exposure, star: peak, sky: sky, range: range) {
             settings.exposure = seconds
         }
         if exposureLimit != autoExposure.limit { exposureLimit = autoExposure.limit }
@@ -286,10 +341,26 @@ public enum Activity: Sendable, Equatable {
 
     // MARK: Working
 
-    /// Chooses the star at a place in the picture, to show its width and to focus on it.
+    /// Changes between focusing on stars and on discs, and forgets what was chosen. Does nothing while focusing.
+    /// - Parameter target: What to focus on.
+    public func use(_ target: FocusTarget) {
+        guard activity == .idle, target != settings.target else { return }
+        settings.target = target
+        chosenStar = nil
+        chosenDisc = nil
+        stars = []
+        disc = nil
+        misses = 0
+        autoExposure = AutoExposure()
+        exposureLimit = nil
+        if camera.isConnected { message = nextStep }
+    }
+
+    /// Chooses the star or the disc at a place in the picture, to show its width and to focus on it.
     /// - Parameter position: The place in unflipped picture pixels.
     public func click(at position: Vector2) {
         guard activity == .idle, frame != nil else { return }
+        if settings.target == .disc { return clickDisc(at: position) }
         guard let star = StarDetector.nearest(to: position, in: stars, within: Self.clickRadius * shorterSide) else {
             message = "No star there. Click on a star."
             return
@@ -299,32 +370,51 @@ public enum Activity: Sendable, Equatable {
         message = usesMotor ? "Press Focus with Motor." : "Press Focus by Hand, or watch the star's size."
     }
 
+    /// Chooses the disc if it is at a place in the picture.
+    /// - Parameter position: The place in unflipped picture pixels.
+    private func clickDisc(at position: Vector2) {
+        guard let disc else {
+            message = "No bright edge found. Bring the bright edge of the Moon, the Sun or a planet into the picture."
+            return
+        }
+        guard (position - disc.center).length <= disc.radius + Self.clickRadius * shorterSide else {
+            message = "Click on the Moon, the Sun or the planet."
+            return
+        }
+        chosenDisc = disc
+        misses = 0
+        message = usesMotor ? "Press Focus with Motor." : "Press Focus by Hand, or watch the edge's width."
+    }
+
     /// Whether focusing uses the motor. Otherwise the app guides the user's hand.
     public var usesMotor: Bool { hasFocusMotor && hand.isConnected }
 
-    /// Focuses on the chosen star with the motor, or guides the user's hand when there is none.
+    /// Focuses on the chosen star or disc with the motor, or guides the user's hand when there is none.
     public func focus() {
         guard activity == .idle else { return }
-        guard let watcher, let frame else {
+        guard let watcher, let discWatcher, let frame else {
             message = "Connect the camera to focus."
             return
         }
-        guard let star = chosenStar else {
-            message = "Click a star first."
+        guard hasTarget else {
+            message = settings.target == .star ? "Click a star first." : "Click the Moon, the Sun or a planet first."
             return
         }
+        let star = settings.target == .star ? chosenStar : nil
+        let source: any SizeSource = star == nil ? discWatcher : watcher
+        let name = star == nil ? "edge" : "star"
         if let handControl, usesMotor {
             let clock = clock
             start(.focusing, "Focusing…") {
-                await watcher.follow(star, exposure: frame.exposure)
-                let radius = try await AutoFocuser(handControl: handControl, watcher: watcher, clock: clock)
+                if let star { await watcher.follow(star, exposure: frame.exposure) }
+                let radius = try await AutoFocuser(handControl: handControl, watcher: source, clock: clock)
                     .run { await self.tell($0) }
-                return "In focus. The star is \(Self.text(pixels: 2 * radius)) wide."
+                return "In focus. The \(name) is \(Self.text(pixels: 2 * radius)) wide."
             }
         } else {
-            start(.guiding, "Looking at the star…") {
-                await watcher.follow(star, exposure: frame.exposure)
-                return try await self.guideHand(watcher)
+            start(.guiding, "Looking at the \(name)…") {
+                if let star { await watcher.follow(star, exposure: frame.exposure) }
+                return try await self.guideHand(source)
             }
         }
     }
@@ -381,11 +471,11 @@ public enum Activity: Sendable, Equatable {
     }
 
     /// Guides the user's hand until the task is cancelled.
-    /// - Parameter watcher: Watches the star.
+    /// - Parameter watcher: Measures the star or the disc.
     /// - Returns: Never.
-    /// - Throws: `TelescopeError.starLost`, `CameraError`, or `CancellationError`.
-    private func guideHand(_ watcher: StarWatcher) async throws -> String {
-        guide = KnobGuide(sizePerTurn: settings.sizePerTurn)
+    /// - Throws: `TelescopeError` when the star or the disc is lost, `CameraError`, or `CancellationError`.
+    private func guideHand(_ watcher: any SizeSource) async throws -> String {
+        guide = KnobGuide(sizePerTurn: settings.target == .star ? settings.sizePerTurn : settings.edgePerTurn)
         while true {
             let size = try await watcher.size(frames: 1)
             try Task.checkCancellation()
@@ -397,9 +487,12 @@ public enum Activity: Sendable, Equatable {
     /// Shows what the guide advises.
     private func showAdvice() {
         guard let guide else { return }
-        settings.sizePerTurn = guide.sizePerTurn
+        switch settings.target {
+        case .star: settings.sizePerTurn = guide.sizePerTurn
+        case .disc: settings.edgePerTurn = guide.sizePerTurn
+        }
         advice = guide.advice
-        message = Self.text(guide.advice)
+        message = Self.text(guide.advice, settings.target)
     }
 
     /// Shows a line while something is going on.
@@ -407,15 +500,23 @@ public enum Activity: Sendable, Equatable {
     private func tell(_ text: String) { message = text }
 
     /// What the user can do next, once connected.
-    private var nextStep: String { chosenStar == nil ? "Click a star to focus on it." : "Press Focus." }
+    private var nextStep: String {
+        if hasTarget { return "Press Focus." }
+        return settings.target == .star
+            ? "Click a star to focus on it." : "Click the Moon, the Sun or a planet to focus on it."
+    }
 
     /// Advice in words.
-    /// - Parameter advice: The advice.
+    /// - Parameters:
+    ///   - advice: The advice.
+    ///   - target: What is focused on.
     /// - Returns: One line for the user.
-    private static func text(_ advice: KnobGuide.Advice) -> String {
+    private static func text(_ advice: KnobGuide.Advice, _ target: FocusTarget) -> String {
         switch advice {
         case .trialTurn(let turns, let way): "Turn the focus knob \(text(turns)) \(text(way)), then press Done."
-        case .trialTooSmall: "The star hardly changed. Turn the knob by the same amount again, then press Done."
+        case .trialTooSmall:
+            "The \(target == .star ? "star" : "edge") hardly changed. Turn the knob by the same amount again, "
+                + "then press Done."
         case .turn(let turns, let way): "Turn the focus knob \(text(turns)) \(text(way))."
         case .inFocus: "In focus. Leave the knob alone."
         }

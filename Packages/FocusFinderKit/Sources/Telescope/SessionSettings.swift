@@ -9,6 +9,14 @@
 import FocusCore
 import Foundation
 
+/// What the user focuses on.
+public enum FocusTarget: String, Codable, Sendable, CaseIterable {
+    /// A star, by its size.
+    case star
+    /// The Moon, the Sun or a planet, by the width of its edge.
+    case disc
+}
+
 /// The user's settings and what was learned about the telescope.
 public struct SessionSettings: Codable, Sendable, Equatable {
     /// The key that the settings are saved under.
@@ -28,8 +36,12 @@ public struct SessionSettings: Codable, Sendable, Equatable {
     public var gain = 200
     /// The serial port that the user chose, or nil to find the hand control automatically.
     public var portPath: String?
+    /// What the user focuses on.
+    public var target = FocusTarget.star
     /// How much a star grows for each turn of the focus knob, in pixels; nil until it is learned.
     public var sizePerTurn: Double?
+    /// How much half the width of a disc's edge grows for each turn of the focus knob, in pixels; nil until it is learned.
+    public var edgePerTurn: Double?
 
     /// The settings of a first start.
     public init() {}
@@ -47,7 +59,9 @@ public struct SessionSettings: Codable, Sendable, Equatable {
         exposure = try saved.decodeIfPresent(Double.self, forKey: .exposure) ?? exposure
         gain = try saved.decodeIfPresent(Int.self, forKey: .gain) ?? gain
         portPath = try saved.decodeIfPresent(String.self, forKey: .portPath)
+        target = try saved.decodeIfPresent(FocusTarget.self, forKey: .target) ?? target
         sizePerTurn = try saved.decodeIfPresent(Double.self, forKey: .sizePerTurn)
+        edgePerTurn = try saved.decodeIfPresent(Double.self, forKey: .edgePerTurn)
     }
 
     /// The saved settings, or those of a first start when there are none that can be read.

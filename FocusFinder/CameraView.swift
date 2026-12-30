@@ -1,7 +1,7 @@
 // FocusFinder/CameraView.swift
 //
 // Purpose:
-//   Shows the camera's picture with the reticle and the chosen star, and takes clicks on stars.
+//   Shows the camera's picture with the reticle and the chosen star or disc, and takes clicks on them.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
@@ -14,6 +14,10 @@ import Telescope
 struct CameraView: View {
     /// The radius of the reticle's circle, as a fraction of the picture's shorter side.
     private static let circle = 0.04
+
+    /// Places on a disc's rim further apart than this aren't connected by a line, in picture pixels. Neighbors are about
+    /// 50 apart.
+    private static let rimGap = 75.0
 
     /// The session that the picture comes from.
     let session: TelescopeSession
@@ -34,7 +38,7 @@ struct CameraView: View {
                         "No Picture", systemImage: "camera", description: Text("Connect a ZWO camera."))
                 }
                 if session.activity == .guiding { advice }
-                if image != nil, let width = session.starWidth { size(width) }
+                if image != nil, let width = session.width { size(width) }
             }
         }
         .clipped()
@@ -73,7 +77,7 @@ struct CameraView: View {
         .onTapGesture(coordinateSpace: .local) { place in
             if let point = geometry.picturePoint(at: Vector2(x: place.x, y: place.y)) { session.click(at: point) }
         }
-        .accessibilityLabel("Camera picture. Click a star to focus on it.")
+        .accessibilityLabel("Camera picture. Click a star or a disc to focus on it.")
     }
 
     /// Draws the reticle: a cross through the picture's center with a circle around it.
@@ -91,11 +95,22 @@ struct CameraView: View {
         context.stroke(path, with: .color(.red.opacity(0.75)), lineWidth: 1)
     }
 
-    /// Draws a ring around the chosen star.
+    /// Draws a ring around the chosen star, or a line along the rim of the chosen disc.
     /// - Parameters:
     ///   - context: Where to draw.
     ///   - geometry: Where the picture is shown.
     private func drawMark(_ context: GraphicsContext, _ geometry: PictureGeometry) {
+        if let disc = session.chosenDisc {
+            var path = Path()
+            for (index, point) in disc.rim.enumerated() {
+                let place = geometry.viewPoint(of: point)
+                let end = CGPoint(x: place.x, y: place.y)
+                // The rim may leave the picture and come back: then the places aren't neighbors.
+                let isNeighbor = index > 0 && (point - disc.rim[index - 1]).length < Self.rimGap
+                if isNeighbor { path.addLine(to: end) } else { path.move(to: end) }
+            }
+            context.stroke(path, with: .color(.green), lineWidth: 1.5)
+        }
         guard let star = session.chosenStar else { return }
         let radius = (1.6 * star.halfFluxRadius + 3) * geometry.scale + 6
         context.stroke(
@@ -111,7 +126,7 @@ struct CameraView: View {
         Path(ellipseIn: CGRect(x: center.x - radius, y: center.y - radius, width: 2 * radius, height: 2 * radius))
     }
 
-    /// The chosen star's size, large enough to read from the telescope.
+    /// The chosen star's size or the width of the chosen disc's edge, large enough to read from the telescope.
     /// - Parameter width: Its width in pixels. Valid range: 0 or more.
     /// - Returns: The view, in the picture's lower left corner.
     private func size(_ width: Double) -> some View {
@@ -124,7 +139,7 @@ struct CameraView: View {
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
             .allowsHitTesting(false)
-            .accessibilityLabel("Star size")
+            .accessibilityLabel(session.settings.target == .star ? "Star size" : "Edge width")
             .accessibilityValue(TelescopeSession.text(pixels: width))
     }
 

@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-FocusFinder is a macOS app that helps to focus Celestron SCT telescopes, using a ZWO camera over USB and the focus motor through the NexStar+ hand control, also over USB. The user clicks a star, sees its width in pixels, and focuses on it. README.md lists the functionality.
+FocusFinder is a macOS app that helps to focus Celestron SCT telescopes, using a ZWO camera over USB and the focus motor through the NexStar+ hand control, also over USB. The user clicks a star, or the Moon, the Sun or a planet, sees the width of the star or of the disc's edge in pixels, and focuses on it. README.md lists the functionality.
 
 By the owner's decision of 2026-12-28 it is only a focusing aid: **it never moves the mount.** Earlier versions centered stars and calibrated the mount; that code is in the git history up to `7ea650d`.
 
@@ -25,10 +25,10 @@ By the owner's decision of 2026-12-28 it is only a focusing aid: **it never move
 
 All logic is in `Packages/FocusFinderKit`; the app (`FocusFinder/`) holds only the views, ZWO's driver and sleep/quit handling. The package's targets, each using those before it:
 
-- **FocusCore**: calculations without devices. `StarDetector` measures stars, `FocusCurve` and `KnobGuide` judge focus.
+- **FocusCore**: calculations without devices. `StarDetector` measures stars, `DiscDetector` the edge of the Moon, the Sun and planets, `FocusCurve` and `KnobGuide` judge focus.
 - **HandControl**: the serial port and the NexStar+ commands.
 - **Simulation**: a telescope that answers the hand control's real bytes and draws the camera's picture, so the same code runs against it and real devices.
-- **Telescope**: `StarWatcher` follows the chosen star, `AutoFocuser` focuses with the motor, and `TelescopeSession` ties them to the window.
+- **Telescope**: `StarWatcher` follows the chosen star, `DiscWatcher` measures the disc, `AutoFocuser` focuses with the motor, and `TelescopeSession` ties them to the window.
 
 Things that are easy to get wrong:
 
@@ -38,6 +38,8 @@ Things that are easy to get wrong:
 - **The exposure changes by itself**, also while focusing. Compare a star's light between pictures only relative to `Frame.exposure`. `VideoCamera` leaves out the pictures that may still have the old exposure.
 - **The mount may not be tracking**, so stars drift by up to 15″ a second: `StarWatcher` has to look often enough to keep the star.
 - **The width shown is the half-flux diameter** (`Star.width`), not the visible edge. Code measures with the half-flux radius.
+- **A disc usually isn't entirely in the picture.** With a C8, a 1.6 reducer and an ASI678MC at most 27% of the Moon's rim fits. `DiscDetector` refuses edges that don't line up, such as the line between day and night.
+- **The edge's width is the disc's brightness divided by the steepest fall at its rim**, not the distance between two levels: the Sun gets darker toward its rim. Focusing uses half of it, in place of the half-flux radius.
 - **Scales differ a lot between telescopes.** On a C8 a step of the focus motor changes a star's radius by about 0.24 pixels. Derive step sizes from what the star does.
 - Positions are always unflipped picture pixels; `PictureGeometry` converts clicks.
 - Tests of the motor use `VirtualClock`, which suits one task at a time. `SessionTests` need real time, sped up.

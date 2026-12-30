@@ -30,3 +30,13 @@ swift run --package-path Packages/FocusFinderKit hand-control-check
 - [ ] Focus with the motor from about a quarter turn on either side. Does it end at the same position both times?
 - [ ] Focus by hand. Is "clockwise" right, as seen from behind the telescope?
 - [ ] In which direction is it best to finish focusing? The app arrives from the lower positions; Celestron recommends ending counterclockwise, against the mirror's weight.
+
+## 4. On the Moon or the Sun
+
+After the checks with a star, because focusing is the same there. Choose Disc in the Focus section.
+
+- [ ] Click on the disc: the green line lies on its edge, and the width changes when the focus does.
+- [ ] Point at the inside of the disc, and at the Moon's line between day and night: a click says that there is no bright edge.
+- [ ] Auto exposure settles, and the disc isn't overexposed.
+- [ ] Focus with the motor from about a quarter turn on either side. Does it end at the same position both times, and at the same as with a star?
+- [ ] Focus by hand.
