@@ -9,7 +9,8 @@
 import FocusCore
 import HandControl
 
-/// Focuses on the star that the watcher follows.
+/// Focuses on the star or the disc that the watcher measures. What is said here about a star's size goes for half the width
+/// of a disc's edge too.
 ///
 /// Every measurement and the final position are approached from below, so that the backlash of the motor and the
 /// flop of the mirror are the same each time and cancel out.
@@ -48,8 +49,8 @@ public struct AutoFocuser: Sendable {
 
     /// The hand control.
     private let handControl: HandControl
-    /// Watches the star.
-    private let watcher: StarWatcher
+    /// Measures the star or the disc.
+    private let watcher: any SizeSource
     /// The clock that waits are timed with.
     private let clock: any TelescopeClock
 
@@ -59,9 +60,9 @@ public struct AutoFocuser: Sendable {
     /// A focuser.
     /// - Parameters:
     ///   - handControl: The hand control.
-    ///   - watcher: Watches the star. It must be following one.
+    ///   - watcher: Measures the star or the disc. A `StarWatcher` must be following a star.
     ///   - clock: The clock that waits are timed with.
-    public init(handControl: HandControl, watcher: StarWatcher, clock: any TelescopeClock) {
+    public init(handControl: HandControl, watcher: any SizeSource, clock: any TelescopeClock) {
         self.handControl = handControl
         self.watcher = watcher
         self.clock = clock
@@ -69,8 +70,8 @@ public struct AutoFocuser: Sendable {
 
     /// Finds the sharpest focus and leaves the motor there. The motor is stopped also when this fails.
     /// - Parameter progress: Gets a line for the user whenever something new begins.
-    /// - Returns: The star's size at the end: its half-flux radius in pixels.
-    /// - Throws: `TelescopeError` when the focus isn't found or the star is lost, `HandControlError`, `CameraError`,
+    /// - Returns: The size at the end in pixels: a star's half-flux radius, or half the width of a disc's edge.
+    /// - Throws: `TelescopeError` when the focus isn't found or the star or disc is lost, `HandControlError`, `CameraError`,
     ///   or `CancellationError`.
     public func run(progress: @Sendable (String) async -> Void) async throws -> Double {
         let known = try await handControl.focuser()?.limits

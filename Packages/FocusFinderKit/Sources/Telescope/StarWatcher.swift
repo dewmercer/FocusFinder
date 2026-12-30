@@ -19,7 +19,7 @@ public protocol FrameSource: Sendable {
 }
 
 /// Follows a star, also when there are others.
-public actor StarWatcher {
+public actor StarWatcher: SizeSource {
     /// How many times brighter or dimmer a star may look and still be the same.
     private static let brightnessFactor = 2.5
     /// How far the star may be from where it is expected, as a fraction of the picture's shorter side.
