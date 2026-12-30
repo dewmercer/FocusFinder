@@ -94,16 +94,18 @@ public final class SimulatedTelescope: Sendable {
         ///   - width: The picture's width in pixels. Valid range: 16 or more.
         ///   - height: The picture's height in pixels. Valid range: 16 or more.
         ///   - stars: The stars.
-        ///   - drift: How fast the stars drift, in pixels per second.
+        ///   - disc: The Moon, the Sun or a planet, or nil when there are only stars.
+        ///   - drift: How fast the sky drifts, in pixels per second.
         ///   - focus: The focuser.
         ///   - noise: The noise of the picture. Valid range: 0 or more.
         public init(
-            width: Int, height: Int, stars: [SkyStar], drift: Vector2 = .zero, focus: Focus = Focus(hasMotor: false),
-            noise: Double
+            width: Int, height: Int, stars: [SkyStar], disc: SkyDisc? = nil, drift: Vector2 = .zero,
+            focus: Focus = Focus(hasMotor: false), noise: Double
         ) {
             self.width = width
             self.height = height
             self.stars = stars
+            self.disc = disc
             self.drift = drift
             self.focus = focus
             self.noise = noise
