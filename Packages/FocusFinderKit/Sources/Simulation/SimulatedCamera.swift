@@ -1,7 +1,7 @@
 // Packages/FocusFinderKit/Sources/Simulation/SimulatedCamera.swift
 //
 // Purpose:
-//   The simulated camera: draws the stars as the telescope shows them.
+//   The simulated camera: draws the sky as the telescope shows them.
 //
 // Copyright (c) 2026 David Mercer
 // SPDX-License-Identifier: MIT
@@ -99,6 +99,10 @@ struct SimulatedCamera: Camera {
                 }
             }
         }
+        let outer = abs(defocus) * setup.focus.blurPerStep
+        setup.disc?.draw(
+            on: &values, width: setup.width, shift: shift, ring: (outer, Self.shadow * outer), sharpest: Self.sharpest,
+            light: light)
         let noise = Self.noise
         let offset = Int.random(in: 0..<noise.count)
         let strength = Float(setup.noise)

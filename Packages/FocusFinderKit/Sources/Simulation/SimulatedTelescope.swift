@@ -79,7 +79,9 @@ public final class SimulatedTelescope: Sendable {
         public var height: Int
         /// The stars.
         public var stars: [SkyStar]
-        /// How fast the stars drift, in pixels per second.
+        /// The Moon, the Sun or a planet, or nil when there are only stars.
+        public var disc: SkyDisc?
+        /// How fast the sky drifts, in pixels per second.
         public var drift: Vector2
         /// The focuser.
         public var focus: Focus

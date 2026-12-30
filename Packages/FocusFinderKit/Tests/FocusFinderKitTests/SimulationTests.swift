@@ -72,6 +72,27 @@ import Testing
         #expect(abs(try await star(telescope).halfFluxRadius - sharp) < 0.3)
     }
 
+    /// A disc is bright inside and dark outside, and its rim gets softer out of focus.
+    @Test(arguments: SkyDisc.Surface.allCases) func drawsDisc(surface: SkyDisc.Surface) async throws {
+        var setup = quiet
+        setup.stars = []
+        setup.disc = SkyDisc(center: Vector2(x: 100, y: 120), radius: 90, brightness: 20000, surface: surface)
+        let telescope = SimulatedTelescope(setup, clock: VirtualClock())
+        _ = try await telescope.camera.open()
+        /// The brightness at a place on the row through the disc's middle, above the sky's 800.
+        /// - Parameters:
+        ///   - image: The picture.
+        ///   - column: The place.
+        /// - Returns: The brightness.
+        func light(_ image: GrayImage, _ column: Int) -> Double { Double(image.pixels[120 * 320 + column]) - 800 }
+        let sharp = try await telescope.camera.nextFrame().image
+        #expect(light(sharp, 150) > 15000 && abs(light(sharp, 215)) < 200)
+        telescope.turnKnob(0.1)
+        let blurred = try await telescope.camera.nextFrame().image
+        #expect(light(blurred, 205) > 1000 && abs(light(sharp, 205)) < 200)
+        #expect(light(blurred, 180) < 0.95 * light(sharp, 180))
+    }
+
     /// The hand control side answers as a real one does, with and without a focus motor.
     @Test func answersHandControl() async throws {
         let telescope = SimulatedTelescope(quiet, clock: VirtualClock())
